@@ -1,0 +1,340 @@
+{
+  "schema_version": 1,
+  "description": "Shared test vectors for Ledger monthly summary pure function (Python Server & Kotlin Android).",
+  "jars": [
+    {"id": "freedom", "name": "財務自由罐", "actual_mode": "categories", "sort_order": 1},
+    {"id": "education", "name": "教育罐", "actual_mode": "categories", "sort_order": 2},
+    {"id": "dream", "name": "夢想基金罐", "actual_mode": "manual", "sort_order": 3},
+    {"id": "play", "name": "玩樂罐", "actual_mode": "categories", "sort_order": 4},
+    {"id": "living", "name": "生活費罐", "actual_mode": "categories", "sort_order": 5},
+    {"id": "charity", "name": "慈善捐贈罐", "actual_mode": "categories", "sort_order": 6}
+  ],
+  "categories": [
+    {"id": "food", "name": "餐飲", "jar_id": "living", "sort_order": 1},
+    {"id": "shopping", "name": "購物", "jar_id": "living", "sort_order": 2},
+    {"id": "living", "name": "生活", "jar_id": "living", "sort_order": 3},
+    {"id": "transport", "name": "交通", "jar_id": "living", "sort_order": 4},
+    {"id": "entertainment", "name": "娛樂", "jar_id": "play", "sort_order": 5},
+    {"id": "medical", "name": "醫療", "jar_id": "living", "sort_order": 6},
+    {"id": "investment", "name": "投資", "jar_id": "freedom", "sort_order": 7},
+    {"id": "learning", "name": "學習", "jar_id": "education", "sort_order": 8},
+    {"id": "charity", "name": "慈善", "jar_id": "charity", "sort_order": 9}
+  ],
+  "cases": [
+    {
+      "name": "spec_baseline_case",
+      "description": "Section 12.1 items 1-4: income 12345, fixed budget 8000, actual 7000, all 9 categories + dream_actual 50",
+      "input": {
+        "year": 2026,
+        "month": 4,
+        "dream_actual": 50,
+        "jar_allocations": [
+          {"jar_id": "freedom", "ratio_bp": 5000},
+          {"jar_id": "education", "ratio_bp": 500},
+          {"jar_id": "dream", "ratio_bp": 300},
+          {"jar_id": "play", "ratio_bp": 200},
+          {"jar_id": "living", "ratio_bp": 3900},
+          {"jar_id": "charity", "ratio_bp": 100}
+        ],
+        "fixed_expenses": [
+          {"name": "孝親費", "budget_amount": 5000, "actual_amount": 4000, "sort_order": 1, "deleted": false},
+          {"name": "就學貸款", "budget_amount": 3000, "actual_amount": 3000, "sort_order": 2, "deleted": false}
+        ],
+        "incomes": [
+          {"amount": 12345, "deleted": false}
+        ],
+        "expenses": [
+          {"category_id": "investment", "amount": 100, "deleted": false},
+          {"category_id": "learning", "amount": 200, "deleted": false},
+          {"category_id": "entertainment", "amount": 300, "deleted": false},
+          {"category_id": "food", "amount": 400, "deleted": false},
+          {"category_id": "living", "amount": 500, "deleted": false},
+          {"category_id": "transport", "amount": 600, "deleted": false},
+          {"category_id": "shopping", "amount": 700, "deleted": false},
+          {"category_id": "medical", "amount": 800, "deleted": false},
+          {"category_id": "charity", "amount": 900, "deleted": false}
+        ]
+      },
+      "expected": {
+        "income_total": 12345,
+        "fixed_budget_total": 8000,
+        "fixed_actual_total": 7000,
+        "fixed_balance_total": 1000,
+        "allocatable": 4345,
+        "floor_thousand": 4000,
+        "remainder": 345,
+        "jars": [
+          {"jar_id": "freedom", "ratio_bp": 5000, "allocated": 2000, "actual": 100, "balance": 1900},
+          {"jar_id": "education", "ratio_bp": 500, "allocated": 200, "actual": 200, "balance": 0},
+          {"jar_id": "dream", "ratio_bp": 300, "allocated": 120, "actual": 50, "balance": 70},
+          {"jar_id": "play", "ratio_bp": 200, "allocated": 80, "actual": 300, "balance": -220},
+          {"jar_id": "living", "ratio_bp": 3900, "allocated": 1560, "actual": 3000, "balance": -1440},
+          {"jar_id": "charity", "ratio_bp": 100, "allocated": 40, "actual": 900, "balance": -860}
+        ],
+        "jar_balance_total": -550,
+        "total_remainder": -205,
+        "extra_savings": 795,
+        "expense_total": 4500,
+        "category_totals": {
+          "food": 400,
+          "shopping": 700,
+          "living": 500,
+          "transport": 600,
+          "entertainment": 300,
+          "medical": 800,
+          "investment": 100,
+          "learning": 200,
+          "charity": 900
+        },
+        "days_in_month": 30,
+        "food_total": 400,
+        "daily_meal_avg": "13.3",
+        "per_meal_avg": "4.4"
+      }
+    },
+    {
+      "name": "negative_allocatable_and_non_leap_feb",
+      "description": "Section 12.1 item 5: allocatable -1200 -> floor -2000, remainder 800; non-leap Feb 28 days",
+      "input": {
+        "year": 2026,
+        "month": 2,
+        "dream_actual": 0,
+        "jar_allocations": [
+          {"jar_id": "freedom", "ratio_bp": 5000},
+          {"jar_id": "education", "ratio_bp": 500},
+          {"jar_id": "dream", "ratio_bp": 300},
+          {"jar_id": "play", "ratio_bp": 200},
+          {"jar_id": "living", "ratio_bp": 3900},
+          {"jar_id": "charity", "ratio_bp": 100}
+        ],
+        "fixed_expenses": [
+          {"name": "孝親費", "budget_amount": 5000, "actual_amount": 5000, "sort_order": 1, "deleted": false}
+        ],
+        "incomes": [
+          {"amount": 3800, "deleted": false}
+        ],
+        "expenses": [
+          {"category_id": "food", "amount": 1000, "deleted": false}
+        ]
+      },
+      "expected": {
+        "income_total": 3800,
+        "fixed_budget_total": 5000,
+        "fixed_actual_total": 5000,
+        "fixed_balance_total": 0,
+        "allocatable": -1200,
+        "floor_thousand": -2000,
+        "remainder": 800,
+        "jars": [
+          {"jar_id": "freedom", "ratio_bp": 5000, "allocated": -1000, "actual": 0, "balance": -1000},
+          {"jar_id": "education", "ratio_bp": 500, "allocated": -100, "actual": 0, "balance": -100},
+          {"jar_id": "dream", "ratio_bp": 300, "allocated": -60, "actual": 0, "balance": -60},
+          {"jar_id": "play", "ratio_bp": 200, "allocated": -40, "actual": 0, "balance": -40},
+          {"jar_id": "living", "ratio_bp": 3900, "allocated": -780, "actual": 1000, "balance": -1780},
+          {"jar_id": "charity", "ratio_bp": 100, "allocated": -20, "actual": 0, "balance": -20}
+        ],
+        "jar_balance_total": -3000,
+        "total_remainder": -2200,
+        "extra_savings": -2200,
+        "expense_total": 1000,
+        "category_totals": {
+          "food": 1000,
+          "shopping": 0,
+          "living": 0,
+          "transport": 0,
+          "entertainment": 0,
+          "medical": 0,
+          "investment": 0,
+          "learning": 0,
+          "charity": 0
+        },
+        "days_in_month": 28,
+        "food_total": 1000,
+        "daily_meal_avg": "35.7",
+        "per_meal_avg": "11.9"
+      }
+    },
+    {
+      "name": "leap_year_feb_half_up_rounding",
+      "description": "Leap year Feb (29 days) + HALF_UP rounding boundary",
+      "input": {
+        "year": 2024,
+        "month": 2,
+        "dream_actual": 0,
+        "jar_allocations": [
+          {"jar_id": "freedom", "ratio_bp": 5000},
+          {"jar_id": "education", "ratio_bp": 500},
+          {"jar_id": "dream", "ratio_bp": 300},
+          {"jar_id": "play", "ratio_bp": 200},
+          {"jar_id": "living", "ratio_bp": 3900},
+          {"jar_id": "charity", "ratio_bp": 100}
+        ],
+        "fixed_expenses": [],
+        "incomes": [
+          {"amount": 50000, "deleted": false}
+        ],
+        "expenses": [
+          {"category_id": "food", "amount": 1000, "deleted": false}
+        ]
+      },
+      "expected": {
+        "income_total": 50000,
+        "fixed_budget_total": 0,
+        "fixed_actual_total": 0,
+        "fixed_balance_total": 0,
+        "allocatable": 50000,
+        "floor_thousand": 50000,
+        "remainder": 0,
+        "jars": [
+          {"jar_id": "freedom", "ratio_bp": 5000, "allocated": 25000, "actual": 0, "balance": 25000},
+          {"jar_id": "education", "ratio_bp": 500, "allocated": 2500, "actual": 0, "balance": 2500},
+          {"jar_id": "dream", "ratio_bp": 300, "allocated": 1500, "actual": 0, "balance": 1500},
+          {"jar_id": "play", "ratio_bp": 200, "allocated": 1000, "actual": 0, "balance": 1000},
+          {"jar_id": "living", "ratio_bp": 3900, "allocated": 19500, "actual": 1000, "balance": 18500},
+          {"jar_id": "charity", "ratio_bp": 100, "allocated": 500, "actual": 0, "balance": 500}
+        ],
+        "jar_balance_total": 49000,
+        "total_remainder": 49000,
+        "extra_savings": 49000,
+        "expense_total": 1000,
+        "category_totals": {
+          "food": 1000,
+          "shopping": 0,
+          "living": 0,
+          "transport": 0,
+          "entertainment": 0,
+          "medical": 0,
+          "investment": 0,
+          "learning": 0,
+          "charity": 0
+        },
+        "days_in_month": 29,
+        "food_total": 1000,
+        "daily_meal_avg": "34.5",
+        "per_meal_avg": "11.5"
+      }
+    },
+    {
+      "name": "empty_month_zero_all",
+      "description": "No incomes, no expenses, no fixed expenses",
+      "input": {
+        "year": 2026,
+        "month": 1,
+        "dream_actual": 0,
+        "jar_allocations": [
+          {"jar_id": "freedom", "ratio_bp": 5000},
+          {"jar_id": "education", "ratio_bp": 500},
+          {"jar_id": "dream", "ratio_bp": 300},
+          {"jar_id": "play", "ratio_bp": 200},
+          {"jar_id": "living", "ratio_bp": 3900},
+          {"jar_id": "charity", "ratio_bp": 100}
+        ],
+        "fixed_expenses": [],
+        "incomes": [],
+        "expenses": []
+      },
+      "expected": {
+        "income_total": 0,
+        "fixed_budget_total": 0,
+        "fixed_actual_total": 0,
+        "fixed_balance_total": 0,
+        "allocatable": 0,
+        "floor_thousand": 0,
+        "remainder": 0,
+        "jars": [
+          {"jar_id": "freedom", "ratio_bp": 5000, "allocated": 0, "actual": 0, "balance": 0},
+          {"jar_id": "education", "ratio_bp": 500, "allocated": 0, "actual": 0, "balance": 0},
+          {"jar_id": "dream", "ratio_bp": 300, "allocated": 0, "actual": 0, "balance": 0},
+          {"jar_id": "play", "ratio_bp": 200, "allocated": 0, "actual": 0, "balance": 0},
+          {"jar_id": "living", "ratio_bp": 3900, "allocated": 0, "actual": 0, "balance": 0},
+          {"jar_id": "charity", "ratio_bp": 100, "allocated": 0, "actual": 0, "balance": 0}
+        ],
+        "jar_balance_total": 0,
+        "total_remainder": 0,
+        "extra_savings": 0,
+        "expense_total": 0,
+        "category_totals": {
+          "food": 0,
+          "shopping": 0,
+          "living": 0,
+          "transport": 0,
+          "entertainment": 0,
+          "medical": 0,
+          "investment": 0,
+          "learning": 0,
+          "charity": 0
+        },
+        "days_in_month": 31,
+        "food_total": 0,
+        "daily_meal_avg": "0.0",
+        "per_meal_avg": "0.0"
+      }
+    },
+    {
+      "name": "fixed_overspend_deleted_ignored_and_non_100bp_truncation",
+      "description": "Soft-deleted rows ignored, fixed expense actual > budget (negative balance), non-100bp ratio truncation toward zero",
+      "input": {
+        "year": 2026,
+        "month": 7,
+        "dream_actual": 200,
+        "jar_allocations": [
+          {"jar_id": "freedom", "ratio_bp": 3333},
+          {"jar_id": "education", "ratio_bp": 1667},
+          {"jar_id": "dream", "ratio_bp": 1000},
+          {"jar_id": "play", "ratio_bp": 1000},
+          {"jar_id": "living", "ratio_bp": 2000},
+          {"jar_id": "charity", "ratio_bp": 1000}
+        ],
+        "fixed_expenses": [
+          {"name": "孝親費", "budget_amount": 5000, "actual_amount": 6500, "sort_order": 1, "deleted": false},
+          {"name": "已刪除固定支出", "budget_amount": 9999, "actual_amount": 0, "sort_order": 2, "deleted": true}
+        ],
+        "incomes": [
+          {"amount": 6500, "deleted": false},
+          {"amount": 50000, "deleted": true}
+        ],
+        "expenses": [
+          {"category_id": "food", "amount": 930, "deleted": false},
+          {"category_id": "food", "amount": 5000, "deleted": true},
+          {"category_id": "investment", "amount": 100, "deleted": false}
+        ]
+      },
+      "expected": {
+        "income_total": 6500,
+        "fixed_budget_total": 5000,
+        "fixed_actual_total": 6500,
+        "fixed_balance_total": -1500,
+        "allocatable": 1500,
+        "floor_thousand": 1000,
+        "remainder": 500,
+        "jars": [
+          {"jar_id": "freedom", "ratio_bp": 3333, "allocated": 333, "actual": 100, "balance": 233},
+          {"jar_id": "education", "ratio_bp": 1667, "allocated": 166, "actual": 0, "balance": 166},
+          {"jar_id": "dream", "ratio_bp": 1000, "allocated": 100, "actual": 200, "balance": -100},
+          {"jar_id": "play", "ratio_bp": 1000, "allocated": 100, "actual": 0, "balance": 100},
+          {"jar_id": "living", "ratio_bp": 2000, "allocated": 200, "actual": 930, "balance": -730},
+          {"jar_id": "charity", "ratio_bp": 1000, "allocated": 100, "actual": 0, "balance": 100}
+        ],
+        "jar_balance_total": -231,
+        "total_remainder": 269,
+        "extra_savings": -1231,
+        "expense_total": 1030,
+        "category_totals": {
+          "food": 930,
+          "shopping": 0,
+          "living": 0,
+          "transport": 0,
+          "entertainment": 0,
+          "medical": 0,
+          "investment": 100,
+          "learning": 0,
+          "charity": 0
+        },
+        "days_in_month": 31,
+        "food_total": 930,
+        "daily_meal_avg": "30.0",
+        "per_meal_avg": "10.0"
+      }
+    }
+  ]
+}

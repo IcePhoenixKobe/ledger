@@ -1,0 +1,23 @@
+# SQLite & Server local data (per spec Section 11)
+server/data/ledger.sqlite
+server/data/ledger.sqlite-*
+server/data/config.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/.idea/
+android/*.iml
+android/app/*.iml
+*.apk
+*.aab
+*.keystore
+*.jks
