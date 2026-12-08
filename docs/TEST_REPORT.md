@@ -1,6 +1,6 @@
 # Ledger 測試與驗證報告 (TEST_REPORT)
 
-報告日期：`2026-12-07`  
+報告日期：`2026-12-08`  
 測試範圍：專案現有自動化測試與可追溯驗證證據盤點
 
 ---
@@ -29,8 +29,17 @@
 
 ### 1.2 Server `pytest` 自動化測試
 
-- **狀態**：**未執行（尚未建置）**
-- **原因**：`server/` 目錄與所有 Python 原始碼／測試皆尚未建立。
+- **執行指令**：
+  ```powershell
+  Set-Location "d:\Programing\ledger"
+  server\.venv\Scripts\python.exe -m pytest server\tests -v
+  ```
+- **執行結果**：**18 passed in 0.98s**（`18` passed、`0` failed、`0` skipped）
+- **測試檔案**：
+  - [test_monthly_summary.py](file:///d:/Programing/ledger/server/tests/test_monthly_summary.py)（7 tests：`monthly_summary_cases.json` 全數 5 組 + `HALF_UP` 邊界 + 非法參數驗證，對應 `REQ-CORE-01/03/04`, `REQ-SRV-09`）
+  - [test_api_crud.py](file:///d:/Programing/ledger/server/tests/test_api_crud.py)（3 tests：主資料與 `422`/`409`、建月帶入與複製、日常收支預設日期與跨月 `422`、固定支出與月結查詢，對應 `REQ-CORE-02`, `REQ-SRV-01~05`）
+  - [test_xlsx_import.py](file:///d:/Programing/ledger/server/tests/test_xlsx_import.py)（2 tests：`dry_run` 預覽與 `replace` 寫入、空白/小計列過濾、單表匯入與各項 `422` 例外拒絕，對應 `REQ-SRV-06`）
+  - [test_sync_and_auth.py](file:///d:/Programing/ledger/server/tests/test_sync_and_auth.py)（6 tests：6 位數配對碼與 `401` 驗證、時鐘誤差 `409`、冪等快取、LWW 雙向合併含軟刪除與復活、主資料手機優先、同年月重複建月去重合併、mDNS `_ledger._tcp.local.` 廣播註冊，對應 `REQ-SRV-07/08`）
 
 ---
 
@@ -48,4 +57,4 @@
 
 1. **Android Room DAO 與 `LedgerRepository` 整合測試**：建月複製上月固定支出／範本、跨月修改日期拒絕、固定支出同名拒絕、軟刪除 Tombstone 行為、JSON 備份檔案輸出完整性。
 2. **Android UI 互動測試**：月份切換與建月對話框、記支出連記清空聚焦、記收入、固定支出排序調整與刪除確認、明細編輯與刪除確認、月結夢想基金與六罐比例修改對話框、NSD 探索流程。
-3. **Server 全部功能與雙端同步整合測試**（`REQ-SRV-01` ~ `REQ-SRV-09`、`REQ-AND-15`）：因 `server/` 尚未建立而無法執行。
+3. **Web 前端與雙端實機同步整合測試**（`REQ-WEB-01` ~ `REQ-WEB-07`、`REQ-AND-15`）：Web 前端尚未建立；Android ↔ Server 實機區網聯測待執行。

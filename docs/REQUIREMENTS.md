@@ -1,7 +1,7 @@
 # Ledger 完整需求清單 (REQUIREMENTS)
 
 依據規格文件：[規格計畫書.md](file:///d:/Programing/ledger/docs/規格計畫書.md)（版本 `0.4`，日期 `2026-12-02`）  
-盤點日期：`2026-12-07`
+盤點日期：`2026-12-08`
 
 ---
 
@@ -21,9 +21,9 @@
 | ID | 需求名稱 | 規格來源 | 驗收條件 (Acceptance Criteria) | 目前狀態 |
 | --- | --- | --- | --- | --- |
 | `REQ-CORE-01` | 共用月結測試基準 (`monthly_summary_cases.json`) | §5 (L219–221), §12.1 (L659–670) | 1. 存在 `shared/test_vectors/monthly_summary_cases.json`。<br>2. 涵蓋基準案例、負可分配金額、非閏年 2 月、閏年 2 月、全零月份、固定支出超支與軟刪除過濾。<br>3. 數值與 §4.4–4.5 數學定義一致。 | **Verified** |
-| `REQ-CORE-02` | 金額整數元與三種帳目隔離規則 | §4 (L81–143) | 1. 所有金額以整數元（`INTEGER`）儲存與計算，日常金額 `> 0`、固定支出 `>= 0`。<br>2. 收入、日常支出、固定支出三者分表不混用。<br>3. 雙端均強制檢核。 | **In Progress**（Android 已實作；Server 未開始） |
-| `REQ-CORE-03` | 月結 12 步驟純函式計算規則 | §4.4 (L145–189) | 1. 依序計算收入合計、固定支出預計/實際/結餘、可分配金額、負向千元取整（`floorDiv`）、零頭、六罐分配（基點向零截斷）、實際花費、結餘、總餘與多存。<br>2. 雙端計算結果與 `monthly_summary_cases.json` 100% 一致。 | **In Progress**（Android 已 Verified；Server 未開始） |
-| `REQ-CORE-04` | 三餐每日與每餐平均計算規則 | §4.5 (L190–197) | 1. 依該月真實日曆天數（含閏年 2 月 29 天）計算。<br>2. 先算未捨入每日平均再除以 3，以標準半進位（`ROUND_HALF_UP`）至小數第一位；餐飲為 0 時顯示 `0.0`。 | **In Progress**（Android 已 Verified；Server 未開始） |
+| `REQ-CORE-02` | 金額整數元與三種帳目隔離規則 | §4 (L81–143) | 1. 所有金額以整數元（`INTEGER`）儲存與計算，日常金額 `> 0`、固定支出 `>= 0`。<br>2. 收入、日常支出、固定支出三者分表不混用。<br>3. 雙端均強制檢核。 | **Verified** |
+| `REQ-CORE-03` | 月結 12 步驟純函式計算規則 | §4.4 (L145–189) | 1. 依序計算收入合計、固定支出預計/實際/結餘、可分配金額、負向千元取整（`floorDiv`）、零頭、六罐分配（基點向零截斷）、實際花費、結餘、總餘與多存。<br>2. 雙端計算結果與 `monthly_summary_cases.json` 100% 一致。 | **Verified** |
+| `REQ-CORE-04` | 三餐每日與每餐平均計算規則 | §4.5 (L190–197) | 1. 依該月真實日曆天數（含閏年 2 月 29 天）計算。<br>2. 先算未捨入每日平均再除以 3，以標準半進位（`ROUND_HALF_UP`）至小數第一位；餐飲為 0 時顯示 `0.0`。 | **Verified** |
 
 ---
 
@@ -31,15 +31,15 @@
 
 | ID | 需求名稱 | 規格來源 | 驗收條件 (Acceptance Criteria) | 目前狀態 |
 | --- | --- | --- | --- | --- |
-| `REQ-SRV-01` | Server SQLite 資料表與種子資料 | §6.1–6.9 (L246–373), §11 | 1. 資料庫位於 `server/data/ledger.sqlite`。<br>2. 具備 `jars`、`categories`、`fixed_expense_templates`、`months`、`jar_allocations`、`month_fixed_expenses`、`expense_entries`、`income_entries`。<br>3. 可同步表採用 UUIDv4 主鍵、`updated_at`、`deleted_at`、`revision`。<br>4. 種子資料含六罐、九類與預設兩項固定支出範本。 | **Not Started** |
-| `REQ-SRV-02` | 主資料與月份管理 API | §7.1 (L378–393) | 1. 實作 `/api/categories`、`GET/PUT /api/jars`、`GET/POST/PATCH /api/fixed-expense-templates`、`GET/POST/GET{id}/PATCH{id}/DELETE{id} /api/months`。<br>2. `GET /api/months` 回傳含 `extra_savings`。<br>3. 六罐總和非 10,000 回傳 `422`；重複範本名稱回傳 `409`。 | **Not Started** |
-| `REQ-SRV-03` | 日常收支 API 與跨月日期規則 | §7.2 (L394–413) | 1. 實作 `/api/months/{id}/expenses`、`incomes` 之 CRUD（軟刪除）。<br>2. 新增省略日期時依規則帶入最後一筆日期或今天/1 日。<br>3. 新增或 `PATCH` 修改日期跨月時回傳 `422`。 | **Not Started** |
-| `REQ-SRV-04` | 該月固定支出 API | §7.3 (L414–422) | 1. 實作 `/api/months/{id}/fixed-expenses` 及 `/api/fixed-expenses/{id}` 的 CRUD（軟刪除）。<br>2. 支援修改 `name`、`budget_amount`、`actual_amount`、`sort_order`。<br>3. 同月同名回傳 `409`。 | **Not Started** |
-| `REQ-SRV-05` | 月結查詢 API | §7.4 (L423–428) | 1. `GET /api/months/{id}/summary` 回傳 §4.4–4.5 所有欄位、固定支出逐項與六罐明細。 | **Not Started** |
-| `REQ-SRV-06` | Excel 匯入預覽與寫入 (`POST /api/import/xlsx`) | §7.5 (L429–460) | 1. 支援 `dry_run` 與 `replace`。<br>2. 檢查工作表「支出項目」「收入項目」與標題列，支援單表匯入。<br>3. 自動過濾空白列與小計列並記錄 `skipped_rows`。<br>4. 實作日期繼承、月份判定與異常列號 `422` 拒絕。 | **Not Started** |
-| `REQ-SRV-07` | 區網配對碼安全與 mDNS 服務廣播 | §5.1, §7.6.1, §11 | 1. 初次啟動自動產生 6 位數配對碼存於 `server/data/config.json`。<br>2. `/api/sync` 及非 `127.0.0.1` 請求強制驗證 `X-Ledger-Token`，錯誤回傳 `401`。<br>3. 廣播 `_ledger._tcp.local.` mDNS 服務供手機探索。 | **Not Started** |
-| `REQ-SRV-08` | 區網雙向同步引擎 (`POST /api/sync`) | §7.6.2–7.6.3 (L471–542) | 1. `sync_id` 冪等快取。<br>2. `client_time` 與 `server_time` 誤差 > 5 分鐘回傳 `409`。<br>3. `jars` 與 `fixed_expense_templates` 以手機端為準。<br>4. 明細採 `updated_at` / `revision` LWW（含軟刪除）。<br>5. 同 `(year, month)` 重複建立時去重合併且不遺失明細。 | **Not Started** |
-| `REQ-SRV-09` | Server 自動化測試套件 (`pytest`) | §12.1 (L657–682) | 1. 通過 `monthly_summary_cases.json` 全部案例。<br>2. 覆蓋 §12.1 第 6–9 項（`422` 驗證、建月帶入、Excel 匯入預覽與例外、雙向同步衝突與 `401`/`409`）。 | **Not Started** |
+| `REQ-SRV-01` | Server SQLite 資料表與種子資料 | §6.1–6.9 (L246–373), §11 | 1. 資料庫位於 `server/data/ledger.sqlite`。<br>2. 具備 `jars`、`categories`、`fixed_expense_templates`、`months`、`jar_allocations`、`month_fixed_expenses`、`expense_entries`、`income_entries`。<br>3. 可同步表採用 UUIDv4 主鍵、`updated_at`、`deleted_at`、`revision`。<br>4. 種子資料含六罐、九類與預設兩項固定支出範本。 | **Verified** |
+| `REQ-SRV-02` | 主資料與月份管理 API | §7.1 (L378–393) | 1. 實作 `/api/categories`、`GET/PUT /api/jars`、`GET/POST/PATCH /api/fixed-expense-templates`、`GET/POST/GET{id}/PATCH{id}/DELETE{id} /api/months`。<br>2. `GET /api/months` 回傳含 `extra_savings`。<br>3. 六罐總和非 10,000 回傳 `422`；重複範本名稱回傳 `409`。 | **Verified** |
+| `REQ-SRV-03` | 日常收支 API 與跨月日期規則 | §7.2 (L394–413) | 1. 實作 `/api/months/{id}/expenses`、`incomes` 之 CRUD（軟刪除）。<br>2. 新增省略日期時依規則帶入最後一筆日期或今天/1 日。<br>3. 新增或 `PATCH` 修改日期跨月時回傳 `422`。 | **Verified** |
+| `REQ-SRV-04` | 該月固定支出 API | §7.3 (L414–422) | 1. 實作 `/api/months/{id}/fixed-expenses` 及 `/api/fixed-expenses/{id}` 的 CRUD（軟刪除）。<br>2. 支援修改 `name`、`budget_amount`、`actual_amount`、`sort_order`。<br>3. 同月同名回傳 `409`。 | **Verified** |
+| `REQ-SRV-05` | 月結查詢 API | §7.4 (L423–428) | 1. `GET /api/months/{id}/summary` 回傳 §4.4–4.5 所有欄位、固定支出逐項與六罐明細。 | **Verified** |
+| `REQ-SRV-06` | Excel 匯入預覽與寫入 (`POST /api/import/xlsx`) | §7.5 (L429–460) | 1. 支援 `dry_run` 與 `replace`。<br>2. 檢查工作表「支出項目」「收入項目」與標題列，支援單表匯入。<br>3. 自動過濾空白列與小計列並記錄 `skipped_rows`。<br>4. 實作日期繼承、月份判定與異常列號 `422` 拒絕。 | **Verified** |
+| `REQ-SRV-07` | 區網配對碼安全與 mDNS 服務廣播 | §5.1, §7.6.1, §11 | 1. 初次啟動自動產生 6 位數配對碼存於 `server/data/config.json`。<br>2. `/api/sync` 及非 `127.0.0.1` 請求強制驗證 `X-Ledger-Token`，錯誤回傳 `401`。<br>3. 廣播 `_ledger._tcp.local.` mDNS 服務供手機探索。 | **Verified** |
+| `REQ-SRV-08` | 區網雙向同步引擎 (`POST /api/sync`) | §7.6.2–7.6.3 (L471–542) | 1. `sync_id` 冪等快取。<br>2. `client_time` 與 `server_time` 誤差 > 5 分鐘回傳 `409`。<br>3. `jars` 與 `fixed_expense_templates` 以手機端為準。<br>4. 明細採 `updated_at` / `revision` LWW（含軟刪除）。<br>5. 同 `(year, month)` 重複建立時去重合併且不遺失明細。 | **Verified** |
+| `REQ-SRV-09` | Server 自動化測試套件 (`pytest`) | §12.1 (L657–682) | 1. 通過 `monthly_summary_cases.json` 全部案例。<br>2. 覆蓋 §12.1 第 6–9 項（`422` 驗證、建月帶入、Excel 匯入預覽與例外、雙向同步衝突與 `401`/`409`）。 | **Verified** |
 
 ---
 
@@ -75,4 +75,4 @@
 | `REQ-AND-12` | 主資料管理（預設六罐比例與範本） | §2.1, §9.1 (L610) | 1. 可編輯六罐預設比例（驗證總和 10,000）。<br>2. 可新增、修改、啟用/停用固定支出範本。 | **Implemented** |
 | `REQ-AND-13` | 本地 JSON 帳本備份匯出 | §9.1 (L612), §11 | 1. 透過系統檔案選擇器 (SAF) 匯出包含 8 張資料表的完整 JSON 備份檔。 | **Implemented** |
 | `REQ-AND-14` | Android 非功能規範 | §9.2 (L614–625) | 1. `minSdk >= 29`、直向鎖定、金額數字鍵盤。<br>2. 權限僅含 `INTERNET` 與 `ACCESS_NETWORK_STATE`。<br>3. 日期工具與跨月檢核通過單元測試。 | **Verified** |
-| `REQ-AND-15` | 雙端區網同步整合與衝突解決驗證 | §7.6, §9.1, §12.1#9, §12.2 | 1. 實測手機離線增刪改後與 Server `POST /api/sync` 合併一致。<br>2. 驗證 `401` 配對失敗、`409` 時鐘誤差、主資料手機優先與雙端同時建月合併。 | **Blocked**（受阻於 `REQ-SRV-07`/`08` 尚未建立） |
+| `REQ-AND-15` | 雙端區網同步整合與衝突解決驗證 | §7.6, §9.1, §12.1#9, §12.2 | 1. 實測手機離線增刪改後與 Server `POST /api/sync` 合併一致。<br>2. 驗證 `401` 配對失敗、`409` 時鐘誤差、主資料手機優先與雙端同時建月合併。 | **Implemented**（Server 端已完成並通過 pytest；待實機端對端驗證） |
