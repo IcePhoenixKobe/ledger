@@ -73,6 +73,18 @@ class PreferencesManager(context: Context) {
         _settings.value = loadSettings()
     }
 
+    fun getLastExpenseDate(): String? = prefs.getString(KEY_LAST_EXPENSE_DATE, null)
+
+    fun getLastIncomeDate(): String? = prefs.getString(KEY_LAST_INCOME_DATE, null)
+
+    fun updateLastExpenseDate(date: String) {
+        prefs.edit().putString(KEY_LAST_EXPENSE_DATE, date).apply()
+    }
+
+    fun updateLastIncomeDate(date: String) {
+        prefs.edit().putString(KEY_LAST_INCOME_DATE, date).apply()
+    }
+
     fun updateAutoSyncOnResume(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_SYNC_ON_RESUME, enabled).apply()
         _settings.value = loadSettings()
@@ -85,6 +97,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_LAST_SYNCED_AT = "last_synced_at"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
         private const val KEY_LAST_CATEGORY_ID = "last_category_id"
+        private const val KEY_LAST_EXPENSE_DATE = "last_expense_date"
+        private const val KEY_LAST_INCOME_DATE = "last_income_date"
         private const val KEY_AUTO_SYNC_ON_RESUME = "auto_sync_on_resume"
     }
 }
