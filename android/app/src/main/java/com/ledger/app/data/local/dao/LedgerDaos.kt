@@ -163,7 +163,7 @@ interface EntryDao {
     @Query(
         "SELECT spent_on FROM expense_entries " +
             "WHERE month_id = :monthId AND deleted_at IS NULL " +
-            "ORDER BY spent_on DESC, sort_order DESC, id DESC LIMIT 1"
+            "ORDER BY updated_at DESC, id DESC LIMIT 1"
     )
     suspend fun getLastExpenseDateForMonth(monthId: String): String?
 
@@ -205,7 +205,7 @@ interface EntryDao {
     @Query(
         "SELECT received_on FROM income_entries " +
             "WHERE month_id = :monthId AND deleted_at IS NULL " +
-            "ORDER BY received_on DESC, sort_order DESC, id DESC LIMIT 1"
+            "ORDER BY updated_at DESC, id DESC LIMIT 1"
     )
     suspend fun getLastIncomeDateForMonth(monthId: String): String?
 

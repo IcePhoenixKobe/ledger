@@ -120,17 +120,11 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     suspend fun getSuggestedExpenseDate(): String {
         val month = currentMonth.value ?: return TimeUtils.todayLocal().toString()
-        prefs.getLastExpenseDate()?.takeIf {
-            TimeUtils.isDateInYearMonth(it, month.year, month.month)
-        }?.let { return it }
         return repo.getSuggestedDateForExpense(month)
     }
 
     suspend fun getSuggestedIncomeDate(): String {
         val month = currentMonth.value ?: return TimeUtils.todayLocal().toString()
-        prefs.getLastIncomeDate()?.takeIf {
-            TimeUtils.isDateInYearMonth(it, month.year, month.month)
-        }?.let { return it }
         return repo.getSuggestedDateForIncome(month)
     }
 
@@ -144,7 +138,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             ?: return Result.failure(IllegalStateException("請先建立該月份"))
         return runCatching {
             repo.addExpense(month.id, spentOn, categoryId, title, amount)
-            prefs.updateLastExpenseDate(spentOn)
             prefs.updateLastUsedCategory(categoryId)
         }
     }
@@ -176,7 +169,6 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             ?: return Result.failure(IllegalStateException("請先建立該月份"))
         return runCatching {
             repo.addIncome(month.id, receivedOn, title, amount)
-            prefs.updateLastIncomeDate(receivedOn)
         }
     }
 
