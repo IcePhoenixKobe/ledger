@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import sqlite3
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from app.db.database import Database
 from app.domain.summary import (
@@ -16,6 +18,7 @@ from app.domain.summary import (
     calculate_monthly_summary,
 )
 from app.domain.time_utils import (
+    format_utc_iso,
     is_date_in_year_month,
     new_uuid,
     now_utc_iso,
@@ -648,14 +651,85 @@ class LedgerService:
             return today.isoformat()
         return date(month_row["year"], month_row["month"], 1).isoformat()
 
-    def create_expense(self, month_id: str, payload: CreateExpenseRequest) -> dict:
+    DUPLICATE_GUARD_SECONDS = 5
+
+    @staticmethod
+    def _hash_request(payload_dict: dict) -> str:
+        raw = json.dumps(payload_dict, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def _lookup_idempotency(
+        self,
+        conn: sqlite3.Connection,
+        idempotency_key: str | None,
+        endpoint: str,
+        request_hash: str,
+    ) -> dict | None:
+        if not idempotency_key or not idempotency_key.strip():
+            return None
+        row = conn.execute(
+            "SELECT endpoint, request_hash, response_json FROM api_idempotency WHERE idempotency_key = ? LIMIT 1",
+            (idempotency_key.strip(),),
+        ).fetchone()
+        if row is None:
+            return None
+        if row["endpoint"] != endpoint or row["request_hash"] != request_hash:
+            raise ApiError(409, "Idempotency-Key 已被用於不同的請求內容")
+        return json.loads(row["response_json"])
+
+    def _save_idempotency(
+        self,
+        conn: sqlite3.Connection,
+        idempotency_key: str | None,
+        endpoint: str,
+        request_hash: str,
+        response: dict,
+        now: str,
+    ) -> None:
+        if not idempotency_key or not idempotency_key.strip():
+            return
+        conn.execute(
+            """
+            INSERT INTO api_idempotency (idempotency_key, endpoint, request_hash, response_json, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                idempotency_key.strip(),
+                endpoint,
+                request_hash,
+                json.dumps(response, ensure_ascii=False),
+                now,
+            ),
+        )
+
+    def create_expense(
+        self,
+        month_id: str,
+        payload: CreateExpenseRequest,
+        idempotency_key: str | None = None,
+    ) -> dict:
         title = payload.title.strip()
         if not title:
             raise ApiError(422, "項目不可為空白")
         if payload.amount <= 0:
             raise ApiError(422, "金額必須為大於 0 的整數")
 
+        req_hash = self._hash_request(
+            {
+                "month_id": month_id,
+                "spent_on": payload.spent_on,
+                "category_id": payload.category_id,
+                "title": title,
+                "amount": payload.amount,
+            }
+        )
+        endpoint = f"POST /months/{month_id}/expenses"
+
         with self.db.transaction() as conn:
+            cached = self._lookup_idempotency(conn, idempotency_key, endpoint, req_hash)
+            if cached is not None:
+                return cached
+
             m = _get_active_month_or_404(conn, month_id)
             cat = conn.execute(
                 "SELECT id FROM categories WHERE id = ? LIMIT 1",
@@ -676,13 +750,33 @@ class LedgerService:
                         f"日期必須為有效的 YYYY-MM-DD 格式且屬於 {m['year']} 年 {m['month']} 月",
                     )
 
+            now_dt = datetime.now(timezone.utc)
+            now = format_utc_iso(now_dt)
+
+            if not idempotency_key or not idempotency_key.strip():
+                cutoff = format_utc_iso(
+                    now_dt - timedelta(seconds=self.DUPLICATE_GUARD_SECONDS)
+                )
+                recent_dup = conn.execute(
+                    """
+                    SELECT * FROM expense_entries
+                    WHERE month_id = ? AND spent_on = ? AND category_id = ?
+                      AND title = ? AND amount = ?
+                      AND deleted_at IS NULL AND revision = 1 AND updated_at >= ?
+                    ORDER BY updated_at DESC, id DESC
+                    LIMIT 1
+                    """,
+                    (month_id, spent_on, payload.category_id, title, payload.amount, cutoff),
+                ).fetchone()
+                if recent_dup is not None:
+                    return _row_to_dict(recent_dup)
+
             max_sort = conn.execute(
                 "SELECT COALESCE(MAX(sort_order), 0) FROM expense_entries WHERE month_id = ? AND spent_on = ?",
                 (month_id, spent_on),
             ).fetchone()[0]
 
             entry_id = new_uuid()
-            now = now_utc_iso()
             conn.execute(
                 """
                 INSERT INTO expense_entries (
@@ -703,7 +797,9 @@ class LedgerService:
             row = conn.execute(
                 "SELECT * FROM expense_entries WHERE id = ?", (entry_id,)
             ).fetchone()
-            return _row_to_dict(row)
+            result = _row_to_dict(row)
+            self._save_idempotency(conn, idempotency_key, endpoint, req_hash, result, now)
+            return result
 
     def update_expense(self, expense_id: str, payload: UpdateExpenseRequest) -> dict:
         with self.db.transaction() as conn:
@@ -799,14 +895,33 @@ class LedgerService:
             ).fetchall()
             return [_row_to_dict(r) for r in rows]
 
-    def create_income(self, month_id: str, payload: CreateIncomeRequest) -> dict:
+    def create_income(
+        self,
+        month_id: str,
+        payload: CreateIncomeRequest,
+        idempotency_key: str | None = None,
+    ) -> dict:
         title = payload.title.strip()
         if not title:
             raise ApiError(422, "項目不可為空白")
         if payload.amount <= 0:
             raise ApiError(422, "金額必須為大於 0 的整數")
 
+        req_hash = self._hash_request(
+            {
+                "month_id": month_id,
+                "received_on": payload.received_on,
+                "title": title,
+                "amount": payload.amount,
+            }
+        )
+        endpoint = f"POST /months/{month_id}/incomes"
+
         with self.db.transaction() as conn:
+            cached = self._lookup_idempotency(conn, idempotency_key, endpoint, req_hash)
+            if cached is not None:
+                return cached
+
             m = _get_active_month_or_404(conn, month_id)
 
             if payload.received_on is None or not payload.received_on.strip():
@@ -821,13 +936,33 @@ class LedgerService:
                         f"日期必須為有效的 YYYY-MM-DD 格式且屬於 {m['year']} 年 {m['month']} 月",
                     )
 
+            now_dt = datetime.now(timezone.utc)
+            now = format_utc_iso(now_dt)
+
+            if not idempotency_key or not idempotency_key.strip():
+                cutoff = format_utc_iso(
+                    now_dt - timedelta(seconds=self.DUPLICATE_GUARD_SECONDS)
+                )
+                recent_dup = conn.execute(
+                    """
+                    SELECT * FROM income_entries
+                    WHERE month_id = ? AND received_on = ?
+                      AND title = ? AND amount = ?
+                      AND deleted_at IS NULL AND revision = 1 AND updated_at >= ?
+                    ORDER BY updated_at DESC, id DESC
+                    LIMIT 1
+                    """,
+                    (month_id, received_on, title, payload.amount, cutoff),
+                ).fetchone()
+                if recent_dup is not None:
+                    return _row_to_dict(recent_dup)
+
             max_sort = conn.execute(
                 "SELECT COALESCE(MAX(sort_order), 0) FROM income_entries WHERE month_id = ? AND received_on = ?",
                 (month_id, received_on),
             ).fetchone()[0]
 
             entry_id = new_uuid()
-            now = now_utc_iso()
             conn.execute(
                 """
                 INSERT INTO income_entries (
@@ -847,7 +982,9 @@ class LedgerService:
             row = conn.execute(
                 "SELECT * FROM income_entries WHERE id = ?", (entry_id,)
             ).fetchone()
-            return _row_to_dict(row)
+            result = _row_to_dict(row)
+            self._save_idempotency(conn, idempotency_key, endpoint, req_hash, result, now)
+            return result
 
     def update_income(self, income_id: str, payload: UpdateIncomeRequest) -> dict:
         with self.db.transaction() as conn:

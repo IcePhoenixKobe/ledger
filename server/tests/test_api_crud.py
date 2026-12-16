@@ -244,3 +244,70 @@ def test_entries_cross_month_and_default_date_rules(local_client) -> None:
     assert local_client.delete(f"/api/months/{mid}").status_code == 200
     assert local_client.get("/api/months").json() == []
     assert local_client.get(f"/api/months/{mid}").status_code == 404
+
+
+def test_create_expense_and_income_idempotency_and_double_click_guard(local_client) -> None:
+    m = local_client.post("/api/months", json={"year": 2026, "month": 12}).json()
+    mid = m["id"]
+
+    # 1. With Idempotency-Key: same key returns same record, conflict on different payload
+    key_exp = "req-exp-001"
+    e1 = local_client.post(
+        f"/api/months/{mid}/expenses",
+        headers={"Idempotency-Key": key_exp},
+        json={"spent_on": "2026-12-01", "category_id": "food", "title": "早餐", "amount": 28},
+    )
+    assert e1.status_code == 201
+    e1_retry = local_client.post(
+        f"/api/months/{mid}/expenses",
+        headers={"Idempotency-Key": key_exp},
+        json={"spent_on": "2026-12-01", "category_id": "food", "title": "早餐", "amount": 28},
+    )
+    assert e1_retry.status_code == 201
+    assert e1_retry.json()["id"] == e1.json()["id"]
+
+    e1_conflict = local_client.post(
+        f"/api/months/{mid}/expenses",
+        headers={"Idempotency-Key": key_exp},
+        json={"spent_on": "2026-12-01", "category_id": "food", "title": "早餐", "amount": 99},
+    )
+    assert e1_conflict.status_code == 409
+
+    # 2. Without Idempotency-Key: immediate double-click within guard window returns existing record
+    e2 = local_client.post(
+        f"/api/months/{mid}/expenses",
+        json={"spent_on": "2026-12-02", "category_id": "food", "title": "晚餐", "amount": 125},
+    )
+    assert e2.status_code == 201
+    e2_double = local_client.post(
+        f"/api/months/{mid}/expenses",
+        json={"spent_on": "2026-12-02", "category_id": "food", "title": "晚餐", "amount": 125},
+    )
+    assert e2_double.status_code == 201
+    assert e2_double.json()["id"] == e2.json()["id"]
+    assert len(local_client.get(f"/api/months/{mid}/expenses").json()) == 2
+
+    # 3. Same for income
+    i1 = local_client.post(
+        f"/api/months/{mid}/incomes",
+        headers={"Idempotency-Key": "req-inc-001"},
+        json={"received_on": "2026-12-01", "title": "薪資", "amount": 50000},
+    )
+    assert i1.status_code == 201
+    i1_retry = local_client.post(
+        f"/api/months/{mid}/incomes",
+        headers={"Idempotency-Key": "req-inc-001"},
+        json={"received_on": "2026-12-01", "title": "薪資", "amount": 50000},
+    )
+    assert i1_retry.json()["id"] == i1.json()["id"]
+
+    i2 = local_client.post(
+        f"/api/months/{mid}/incomes",
+        json={"received_on": "2026-12-02", "title": "獎金", "amount": 1000},
+    )
+    i2_double = local_client.post(
+        f"/api/months/{mid}/incomes",
+        json={"received_on": "2026-12-02", "title": "獎金", "amount": 1000},
+    )
+    assert i2_double.json()["id"] == i2.json()["id"]
+    assert len(local_client.get(f"/api/months/{mid}/incomes").json()) == 2

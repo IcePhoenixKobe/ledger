@@ -151,3 +151,73 @@ def test_import_xlsx_rejects_invalid_cases(local_client) -> None:
         )
         assert resp.status_code == 422, f"Expected 422 for {fname} / {sheets}"
         assert "error" in resp.json()
+
+
+def test_import_xlsx_append_deduplicates_existing_entries(local_client) -> None:
+    # Seed 1 expense and 1 income first
+    m = local_client.post("/api/months", json={"year": 2026, "month": 12}).json()
+    mid = m["id"]
+    local_client.post(
+        f"/api/months/{mid}/expenses",
+        json={"spent_on": "2026-12-01", "category_id": "food", "title": "早餐", "amount": 28},
+    )
+    local_client.post(
+        f"/api/months/{mid}/incomes",
+        json={"received_on": "2026-12-01", "title": "當沖-00631L", "amount": 580},
+    )
+
+    # Import Excel containing the same 早餐 28 + a new 晚餐 80, and same income + a new income
+    content = _wb_bytes(
+        {
+            "支出項目": [
+                ["日期", "類別", "項目", "費用"],
+                ["2026-12-01", "餐飲", "早餐", 28],
+                ["2026-12-01", "餐飲", "晚餐", 80],
+            ],
+            "收入項目": [
+                ["日期", "項目", "費用"],
+                ["2026-12-01", "當沖-00631L", 580],
+                ["2026-12-02", "薪資", 50000],
+            ],
+        }
+    )
+
+    # Dry-run preview with replace=false should only count non-duplicate rows
+    dry = local_client.post(
+        "/api/import/xlsx?dry_run=true&replace=false",
+        files={"file": ("202612.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert dry.status_code == 200
+    dj = dry.json()
+    assert dj["expense_count"] == 1
+    assert dj["expense_total"] == 80
+    assert dj["income_count"] == 1
+    assert dj["income_total"] == 50000
+    assert dj["skipped_duplicate_count"] == 2
+
+    # Actual import with replace=false should skip duplicates
+    res = local_client.post(
+        "/api/import/xlsx?dry_run=false&replace=false",
+        files={"file": ("202612.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert res.status_code == 200
+    rj = res.json()
+    assert rj["expense_count"] == 1
+    assert rj["income_count"] == 1
+    assert rj["skipped_duplicate_count"] == 2
+
+    exps = local_client.get(f"/api/months/{mid}/expenses").json()
+    incs = local_client.get(f"/api/months/{mid}/incomes").json()
+    assert len(exps) == 2
+    assert len(incs) == 2
+
+    # Re-importing the exact same file again with replace=false inserts 0
+    res2 = local_client.post(
+        "/api/import/xlsx?dry_run=false&replace=false",
+        files={"file": ("202612.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert res2.status_code == 200
+    assert res2.json()["expense_count"] == 0
+    assert res2.json()["income_count"] == 0
+    assert res2.json()["skipped_duplicate_count"] == 4
+    assert len(local_client.get(f"/api/months/{mid}/expenses").json()) == 2

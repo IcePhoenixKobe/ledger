@@ -131,6 +131,9 @@ class SyncService:
                 conn, client_month_ids, server_now, touched
             )
 
+            # 10b. Natural key deduplication for active expense/income entries in touched months
+            self._deduplicate_active_entries(conn, server_now, touched)
+
             # 11. Assemble merged_records
             merged_records = self._collect_merged_records(
                 conn, safe_since, touched
@@ -831,6 +834,89 @@ class SyncService:
                     (server_now, server_now, dup["revision"] + 1, dup_id),
                 )
                 touched["months"].add(dup_id)
+
+    def _deduplicate_active_entries(
+        self,
+        conn: sqlite3.Connection,
+        server_now: str,
+        touched: dict[str, set[str]],
+    ) -> None:
+        month_ids: set[str] = set(touched["months"])
+        for table, key_name in (
+            ("expense_entries", "expense_entries"),
+            ("income_entries", "income_entries"),
+        ):
+            ids = touched[key_name]
+            if ids:
+                placeholders = ",".join("?" for _ in ids)
+                rows = conn.execute(
+                    f"SELECT DISTINCT month_id FROM {table} WHERE id IN ({placeholders})",
+                    list(ids),
+                ).fetchall()
+                month_ids.update(r["month_id"] for r in rows)
+
+        if not month_ids:
+            return
+
+        self._deduplicate_entry_table(
+            conn,
+            "expense_entries",
+            month_ids,
+            ("month_id", "spent_on", "category_id", "title", "amount"),
+            server_now,
+            touched["expense_entries"],
+        )
+        self._deduplicate_entry_table(
+            conn,
+            "income_entries",
+            month_ids,
+            ("month_id", "received_on", "title", "amount"),
+            server_now,
+            touched["income_entries"],
+        )
+
+    def _deduplicate_entry_table(
+        self,
+        conn: sqlite3.Connection,
+        table: str,
+        month_ids: set[str],
+        key_cols: tuple[str, ...],
+        server_now: str,
+        touched_ids: set[str],
+    ) -> None:
+        placeholders = ",".join("?" for _ in month_ids)
+        rows = conn.execute(
+            f"SELECT * FROM {table} WHERE month_id IN ({placeholders}) AND deleted_at IS NULL",
+            list(month_ids),
+        ).fetchall()
+
+        groups: dict[tuple, list[dict]] = {}
+        for row in rows:
+            r = dict(row)
+            k = tuple(r[c] for c in key_cols)
+            groups.setdefault(k, []).append(r)
+
+        for group in groups.values():
+            if len(group) <= 1:
+                continue
+            group.sort(
+                key=lambda r: (
+                    parse_utc_iso(r["updated_at"]),
+                    r["sort_order"],
+                    r["id"],
+                )
+            )
+            touched_ids.add(group[0]["id"])
+            for dup in group[1:]:
+                conn.execute(
+                    f"""
+                    UPDATE {table}
+                    SET deleted_at = ?, updated_at = ?, revision = ?
+                    WHERE id = ?
+                    """,
+                    (server_now, server_now, dup["revision"] + 1, dup["id"]),
+                )
+                touched_ids.add(dup["id"])
 
     def _query_for_sync(
         self,

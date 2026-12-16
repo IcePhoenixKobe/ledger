@@ -212,27 +212,11 @@ class LedgerRepository(private val db: LedgerDatabase) {
         }
     }
 
-    suspend fun getSuggestedDateForExpense(monthEntity: MonthEntity): String {
-        val last = entryDao.getLastExpenseDateForMonth(monthEntity.id)
-        if (last != null) return last
-        val today = TimeUtils.todayLocal()
-        return if (today.year == monthEntity.year && today.monthValue == monthEntity.month) {
-            today.toString()
-        } else {
-            LocalDate.of(monthEntity.year, monthEntity.month, 1).toString()
-        }
-    }
+    fun getSuggestedDateForExpense(monthEntity: MonthEntity): String =
+        TimeUtils.defaultDateForMonth(monthEntity.year, monthEntity.month)
 
-    suspend fun getSuggestedDateForIncome(monthEntity: MonthEntity): String {
-        val last = entryDao.getLastIncomeDateForMonth(monthEntity.id)
-        if (last != null) return last
-        val today = TimeUtils.todayLocal()
-        return if (today.year == monthEntity.year && today.monthValue == monthEntity.month) {
-            today.toString()
-        } else {
-            LocalDate.of(monthEntity.year, monthEntity.month, 1).toString()
-        }
-    }
+    fun getSuggestedDateForIncome(monthEntity: MonthEntity): String =
+        TimeUtils.defaultDateForMonth(monthEntity.year, monthEntity.month)
 
     suspend fun addExpense(
         monthId: String,

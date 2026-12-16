@@ -31,4 +31,16 @@ object TimeUtils {
             year to (month - 1)
         }
     }
+
+    fun defaultDateForMonth(
+        year: Int,
+        month: Int,
+        today: LocalDate = todayLocal()
+    ): String {
+        return if (today.year == year && today.monthValue == month) {
+            today.toString()
+        } else {
+            LocalDate.of(year, month, 1).toString()
+        }
+    }
 }

@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import math
 import re
+from collections import Counter
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -128,6 +130,57 @@ def _find_last_non_blank_row(rows: list[tuple[Any, ...]], width: int) -> int:
         if any(not _is_blank(c) for c in sliced):
             last_idx = idx
     return last_idx
+
+
+def _dedupe_against_existing(
+    parsed_items: list[dict],
+    existing_counts: Counter[tuple],
+    key_fn: Callable[[dict], tuple],
+    sheet_name: str,
+    skipped_rows: list[dict],
+) -> tuple[list[dict], int]:
+    """Filter out rows already present in active DB records (multiset match)."""
+    to_insert: list[dict] = []
+    skipped_count = 0
+    for item in parsed_items:
+        k = key_fn(item)
+        if existing_counts[k] > 0:
+            existing_counts[k] -= 1
+            skipped_count += 1
+            skipped_rows.append(
+                {"sheet": sheet_name, "row": item["row"], "reason": "duplicate"}
+            )
+        else:
+            to_insert.append(item)
+    return to_insert, skipped_count
+
+
+def _load_existing_counters(
+    conn: Any, month_id: str
+) -> tuple[Counter[tuple], Counter[tuple]]:
+    exp_rows = conn.execute(
+        """
+        SELECT spent_on, category_id, title, amount
+        FROM expense_entries
+        WHERE month_id = ? AND deleted_at IS NULL
+        """,
+        (month_id,),
+    ).fetchall()
+    inc_rows = conn.execute(
+        """
+        SELECT received_on, title, amount
+        FROM income_entries
+        WHERE month_id = ? AND deleted_at IS NULL
+        """,
+        (month_id,),
+    ).fetchall()
+    exp_counter = Counter(
+        (r["spent_on"], r["category_id"], r["title"], r["amount"]) for r in exp_rows
+    )
+    inc_counter = Counter(
+        (r["received_on"], r["title"], r["amount"]) for r in inc_rows
+    )
+    return exp_counter, inc_counter
 
 
 def import_xlsx_bytes(
@@ -343,6 +396,10 @@ def import_xlsx_bytes(
     ]
 
     if dry_run:
+        expenses_preview = parsed_expenses
+        incomes_preview = parsed_incomes
+        skipped_dup_exp = 0
+        skipped_dup_inc = 0
         with db.readonly() as conn:
             existing_month = conn.execute(
                 "SELECT id FROM months WHERE year = ? AND month = ? AND deleted_at IS NULL LIMIT 1",
@@ -361,6 +418,31 @@ def import_xlsx_bytes(
                     (mid,),
                 ).fetchone()[0]
                 has_existing_entries = (exp_cnt + inc_cnt) > 0
+                if not replace and has_existing_entries:
+                    exp_counter, inc_counter = _load_existing_counters(conn, mid)
+                    expenses_preview, skipped_dup_exp = _dedupe_against_existing(
+                        parsed_expenses,
+                        exp_counter,
+                        lambda i: (
+                            i["spent_on"].isoformat(),
+                            i["category_id"],
+                            i["title"],
+                            i["amount"],
+                        ),
+                        EXPENSE_SHEET,
+                        skipped_rows,
+                    )
+                    incomes_preview, skipped_dup_inc = _dedupe_against_existing(
+                        parsed_incomes,
+                        inc_counter,
+                        lambda i: (
+                            i["received_on"].isoformat(),
+                            i["title"],
+                            i["amount"],
+                        ),
+                        INCOME_SHEET,
+                        skipped_rows,
+                    )
 
         return {
             "dry_run": True,
@@ -371,13 +453,30 @@ def import_xlsx_bytes(
             "month_source": month_source,
             "month_exists": month_exists,
             "has_existing_entries": has_existing_entries,
-            "expense_count": len(parsed_expenses),
-            "expense_total": expense_total,
-            "income_count": len(parsed_incomes),
-            "income_total": income_total,
+            "expense_count": len(expenses_preview),
+            "expense_total": sum(item["amount"] for item in expenses_preview),
+            "income_count": len(incomes_preview),
+            "income_total": sum(item["amount"] for item in incomes_preview),
+            "skipped_duplicate_count": skipped_dup_exp + skipped_dup_inc,
             "skipped_rows": skipped_rows,
-            "sample_expenses": sample_expenses,
-            "sample_incomes": sample_incomes,
+            "sample_expenses": [
+                {
+                    "spent_on": item["spent_on"].isoformat(),
+                    "category_id": item["category_id"],
+                    "category_name": item["category_name"],
+                    "title": item["title"],
+                    "amount": item["amount"],
+                }
+                for item in expenses_preview[:5]
+            ],
+            "sample_incomes": [
+                {
+                    "received_on": item["received_on"].isoformat(),
+                    "title": item["title"],
+                    "amount": item["amount"],
+                }
+                for item in incomes_preview[:5]
+            ],
         }
 
     with db.transaction() as conn:
@@ -391,6 +490,8 @@ def import_xlsx_bytes(
         month_id = month_row["id"]
         now = now_utc_iso()
 
+        skipped_dup_exp = 0
+        skipped_dup_inc = 0
         if replace:
             conn.execute(
                 """
@@ -408,9 +509,36 @@ def import_xlsx_bytes(
                 """,
                 (now, now, month_id),
             )
+            expenses_to_insert = parsed_expenses
+            incomes_to_insert = parsed_incomes
+        else:
+            exp_counter, inc_counter = _load_existing_counters(conn, month_id)
+            expenses_to_insert, skipped_dup_exp = _dedupe_against_existing(
+                parsed_expenses,
+                exp_counter,
+                lambda i: (
+                    i["spent_on"].isoformat(),
+                    i["category_id"],
+                    i["title"],
+                    i["amount"],
+                ),
+                EXPENSE_SHEET,
+                skipped_rows,
+            )
+            incomes_to_insert, skipped_dup_inc = _dedupe_against_existing(
+                parsed_incomes,
+                inc_counter,
+                lambda i: (
+                    i["received_on"].isoformat(),
+                    i["title"],
+                    i["amount"],
+                ),
+                INCOME_SHEET,
+                skipped_rows,
+            )
 
         sort_cache_exp: dict[str, int] = {}
-        for item in parsed_expenses:
+        for item in expenses_to_insert:
             spent_str = item["spent_on"].isoformat()
             if spent_str not in sort_cache_exp:
                 max_sort = conn.execute(
@@ -438,7 +566,7 @@ def import_xlsx_bytes(
             )
 
         sort_cache_inc: dict[str, int] = {}
-        for item in parsed_incomes:
+        for item in incomes_to_insert:
             rec_str = item["received_on"].isoformat()
             if rec_str not in sort_cache_inc:
                 max_sort = conn.execute(
@@ -474,11 +602,28 @@ def import_xlsx_bytes(
         "resolved_month": resolved_month,
         "month_source": month_source,
         "month_exists": month_existed,
-        "expense_count": len(parsed_expenses),
-        "expense_total": expense_total,
-        "income_count": len(parsed_incomes),
-        "income_total": income_total,
+        "expense_count": len(expenses_to_insert),
+        "expense_total": sum(item["amount"] for item in expenses_to_insert),
+        "income_count": len(incomes_to_insert),
+        "income_total": sum(item["amount"] for item in incomes_to_insert),
+        "skipped_duplicate_count": skipped_dup_exp + skipped_dup_inc,
         "skipped_rows": skipped_rows,
-        "sample_expenses": sample_expenses,
-        "sample_incomes": sample_incomes,
+        "sample_expenses": [
+            {
+                "spent_on": item["spent_on"].isoformat(),
+                "category_id": item["category_id"],
+                "category_name": item["category_name"],
+                "title": item["title"],
+                "amount": item["amount"],
+            }
+            for item in expenses_to_insert[:5]
+        ],
+        "sample_incomes": [
+            {
+                "received_on": item["received_on"].isoformat(),
+                "title": item["title"],
+                "amount": item["amount"],
+            }
+            for item in incomes_to_insert[:5]
+        ],
     }

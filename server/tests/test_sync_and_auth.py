@@ -404,3 +404,78 @@ def test_incremental_sync_tombstone_vs_newer_edit(
     assert exps[0]["amount"] == 75
     assert exps[0]["deleted_at"] is None
 
+
+def test_sync_deduplicates_matching_entries_with_different_ids(
+    local_client, remote_client, pairing_token
+) -> None:
+    headers = {"X-Ledger-Token": pairing_token}
+    m = local_client.post("/api/months", json={"year": 2026, "month": 12}).json()
+    mid = m["id"]
+
+    srv_exp = local_client.post(
+        f"/api/months/{mid}/expenses",
+        json={"spent_on": "2026-12-01", "category_id": "food", "title": "早餐", "amount": 28},
+    ).json()
+    srv_inc = local_client.post(
+        f"/api/months/{mid}/incomes",
+        json={"received_on": "2026-12-01", "title": "當沖-00631L", "amount": 580},
+    ).json()
+
+    t_now = datetime.now(timezone.utc)
+    dup_exp_id = str(uuid.uuid4())
+    dup_inc_id = str(uuid.uuid4())
+    r = remote_client.post(
+        "/api/sync",
+        headers=headers,
+        json={
+            "device_id": "pixel-8a",
+            "sync_id": str(uuid.uuid4()),
+            "client_time": format_utc_iso(t_now),
+            "last_synced_at": None,
+            "changes": {
+                "expense_entries": [
+                    {
+                        "id": dup_exp_id,
+                        "month_id": mid,
+                        "spent_on": "2026-12-01",
+                        "category_id": "food",
+                        "title": "早餐",
+                        "amount": 28,
+                        "sort_order": 99,
+                        "updated_at": format_utc_iso(t_now),
+                        "deleted_at": None,
+                        "revision": 1,
+                    }
+                ],
+                "income_entries": [
+                    {
+                        "id": dup_inc_id,
+                        "month_id": mid,
+                        "received_on": "2026-12-01",
+                        "title": "當沖-00631L",
+                        "amount": 580,
+                        "sort_order": 99,
+                        "updated_at": format_utc_iso(t_now),
+                        "deleted_at": None,
+                        "revision": 1,
+                    }
+                ],
+            },
+        },
+    )
+    assert r.status_code == 200
+    merged = r.json()["merged_records"]
+
+    exps = local_client.get(f"/api/months/{mid}/expenses").json()
+    incs = local_client.get(f"/api/months/{mid}/incomes").json()
+    assert len(exps) == 1
+    assert exps[0]["id"] == srv_exp["id"]
+    assert len(incs) == 1
+    assert incs[0]["id"] == srv_inc["id"]
+
+    # Tombstones for duplicates must be returned to the syncing client
+    dup_exp_merged = next(e for e in merged["expense_entries"] if e["id"] == dup_exp_id)
+    assert dup_exp_merged["deleted_at"] is not None
+    dup_inc_merged = next(i for i in merged["income_entries"] if i["id"] == dup_inc_id)
+    assert dup_inc_merged["deleted_at"] is not None
+

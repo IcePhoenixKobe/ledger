@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hmac
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.errors import ApiError
@@ -231,9 +231,10 @@ def list_expenses(
 def create_expense(
     month_id: str,
     payload: CreateExpenseRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     svc: LedgerService = Depends(get_ledger_service),
 ) -> dict:
-    return svc.create_expense(month_id, payload)
+    return svc.create_expense(month_id, payload, idempotency_key=idempotency_key)
 
 
 @router.patch("/expenses/{expense_id}", dependencies=[Depends(require_local_or_token)])
@@ -276,9 +277,10 @@ def list_incomes(
 def create_income(
     month_id: str,
     payload: CreateIncomeRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     svc: LedgerService = Depends(get_ledger_service),
 ) -> dict:
-    return svc.create_income(month_id, payload)
+    return svc.create_income(month_id, payload, idempotency_key=idempotency_key)
 
 
 @router.patch("/incomes/{income_id}", dependencies=[Depends(require_local_or_token)])

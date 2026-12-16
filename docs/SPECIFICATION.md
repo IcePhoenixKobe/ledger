@@ -1,8 +1,8 @@
 # Ledger 規格計畫書
 
-版本：0.4
-日期：2026-12-02
-狀態：規則與同步架構已對齊，可進入實作
+版本：0.5
+日期：2026-12-16
+狀態：Server 與 Android 核心已實作，文件與現況對齊中
 
 本文件是 `D:\Programing\ledger` 的實作依據。記帳規則來自 `D:\Finance\帳務` 的每月活頁簿（以 `帳目格式v3_2026` 與 2026 年各月檔為準），並已改掉 Excel 裡會隨樞紐列位置漂移的加總方式。
 
@@ -11,6 +11,8 @@
 - 0.3：改為帳同時留在這台電腦與自己的手機。手機在外面離線記帳，並查看每個月的收支與月結。回家連上同一網路後，兩邊交換明細再合併。帳不放雲端。
 
 - 0.4：消除「Server 唯一計算」與「手機離線即時重算」的架構矛盾；建立雙端本地資料庫與共用 JSON 測試基準（Test Vectors）；補齊區網雙向同步協定（`POST /api/sync`）、配對安全機制、Excel 匯入預覽與例外規則、跨月修改與排序邊界，以及 Android 離線／月份切換畫面規格。
+
+- 0.5：依實際實作對齊資料庫結構（各同步表補列 `revision`、`jar_allocations` 補列 `deleted_at`、新增 Server 端 `sync_cache` 與 `api_idempotency` 輔助表、說明軟刪除唯一性由應用層檢查、補入預設範本確定性 UUID）、補齊 `/api/health`、`/api/system-info`、`DELETE /api/fixed-expense-templates/{id}`，以及 Android 記帳預設當天日期行為。
 
 ## 1. 目標
 
@@ -274,6 +276,7 @@ categories ──< expense_entries >── months ──< income_entries
 | actual_mode | TEXT | `categories` 或 `manual` | 夢想基金為 `manual`，其餘為 `categories` |
 | sort_order | INTEGER | 不可空 | 月結顯示順序（1–6） |
 | updated_at | TEXT | 不可空 | UTC ISO-8601 |
+| revision | INTEGER | 不可空，預設 `1` | 本地修改遞增版本號 |
 
 六列 `default_ratio_bp` 之和必須為 10,000。
 
@@ -292,13 +295,14 @@ categories ──< expense_entries >── months ──< income_entries
 
 | 欄位 | 型別 | 約束 | 說明 |
 | --- | --- | --- | --- |
-| id | TEXT | 主鍵 (UUIDv4) | 預設兩項使用固定 UUID，新增項目使用 UUIDv4 |
-| name | TEXT | 不可空 | 孝親費、就學貸款等（未刪除項目間不可重複） |
+| id | TEXT | 主鍵 (UUIDv4) | 預設兩項使用固定 UUID（孝親費 `00000000-0000-4000-8000-000000000001`、就學貸款 `00000000-0000-4000-8000-000000000002`），新增項目使用 UUIDv4 |
+| name | TEXT | 不可空 | 孝親費、就學貸款等（未刪除項目間不可重複，由應用層檢查） |
 | default_budget | INTEGER | 不可空，≥ 0 | 孝親費為 5000，就學貸款為 0 |
 | sort_order | INTEGER | 不可空 | 孝親費 1，就學貸款 2 |
 | active | INTEGER | 不可空，0 或 1 | 0 表示之後的新月份不再帶入 |
 | updated_at | TEXT | 不可空 | UTC ISO-8601 |
 | deleted_at | TEXT | 可空 | UTC ISO-8601（僅支援停用或軟刪除） |
+| revision | INTEGER | 不可空，預設 `1` | 本地修改遞增版本號 |
 
 ### 6.5 `months`
 
@@ -311,8 +315,9 @@ categories ──< expense_entries >── months ──< income_entries
 | created_at | TEXT | 不可空 | ISO-8601 時間 |
 | updated_at | TEXT | 不可空 | UTC ISO-8601 |
 | deleted_at | TEXT | 可空 | UTC ISO-8601 |
+| revision | INTEGER | 不可空，預設 `1` | 本地修改遞增版本號 |
 
-未刪除資料中 `UNIQUE(year, month)`。若雙端在離線時分別建立了同一個 `(year, month)`，同步合併演算法會自動將其合併為單一 `months` 紀錄（見第 7.6 節）。
+SQLite 層建立一般索引 `idx_months_year_month(year, month)`，未刪除資料之 `UNIQUE(year, month)` 由應用層檢查。若雙端在離線時分別建立了同一個 `(year, month)`，同步合併演算法會自動將其合併為單一 `months` 紀錄（見第 7.6 節）。
 
 ### 6.6 `jar_allocations`
 
@@ -323,8 +328,10 @@ categories ──< expense_entries >── months ──< income_entries
 | jar_id | TEXT | 外鍵 → jars.id |  |
 | ratio_bp | INTEGER | 不可空，0–10,000 |  |
 | updated_at | TEXT | 不可空 | UTC ISO-8601 |
+| deleted_at | TEXT | 可空 | UTC ISO-8601（與其餘同步表一致） |
+| revision | INTEGER | 不可空，預設 `1` | 本地修改遞增版本號 |
 
-同一月六列之和必須為 10,000。
+雙端資料庫建立 `UNIQUE INDEX idx_jar_allocations_month_jar ON jar_allocations(month_id, jar_id)`。同一月六列之和必須為 10,000。
 
 ### 6.7 `month_fixed_expenses`
 
@@ -339,8 +346,9 @@ categories ──< expense_entries >── months ──< income_entries
 | sort_order | INTEGER | 不可空 | 顯示順序 |
 | updated_at | TEXT | 不可空 | UTC ISO-8601 |
 | deleted_at | TEXT | 可空 | UTC ISO-8601 |
+| revision | INTEGER | 不可空，預設 `1` | 本地修改遞增版本號 |
 
-同一月內未刪除項目的 `name` 不可重複。
+同一月內未刪除項目的 `name` 不可重複（由應用層檢查）。
 
 ### 6.8 `expense_entries`
 
@@ -355,6 +363,7 @@ categories ──< expense_entries >── months ──< income_entries
 | sort_order | INTEGER | 不可空 | 同一天內的輸入順序 |
 | updated_at | TEXT | 不可空 | UTC ISO-8601 |
 | deleted_at | TEXT | 可空 | UTC ISO-8601 |
+| revision | INTEGER | 不可空，預設 `1` | 本地修改遞增版本號 |
 
 `spent_on` 的年與月必須等於所屬 `months`。
 
@@ -370,6 +379,14 @@ categories ──< expense_entries >── months ──< income_entries
 | sort_order | INTEGER | 不可空 |  |
 | updated_at | TEXT | 不可空 | UTC ISO-8601 |
 | deleted_at | TEXT | 可空 | UTC ISO-8601 |
+| revision | INTEGER | 不可空，預設 `1` | 本地修改遞增版本號 |
+
+### 6.10 Server 同步與冪等輔助資料表（僅電腦端 SQLite）
+
+為支援離線同步重試冪等性與單筆新增防連點保護，Server SQLite 另建以下兩張本機輔助表（不參與雙端資料同步）：
+
+- **`sync_cache`**：`sync_id` (`TEXT` 主鍵)、`device_id` (`TEXT`)、`response_json` (`TEXT`)、`created_at` (`TEXT`)。快取最近一次同步回應供同 `sync_id` 重試回傳。
+- **`api_idempotency`**：`idempotency_key` (`TEXT` 主鍵)、`endpoint` (`TEXT`)、`request_hash` (`TEXT`)、`response_json` (`TEXT`)、`created_at` (`TEXT`)。快取具 `Idempotency-Key` 標頭之寫入回應。
 
 ## 7. API 與同步協定
 
@@ -379,12 +396,15 @@ categories ──< expense_entries >── months ──< income_entries
 
 | 方法 | 路徑 | 行為 |
 | --- | --- | --- |
+| GET | `/api/health` | 健康檢查（回傳服務狀態） |
+| GET | `/api/system-info` | 回傳本機區網 IP、埠號與 6 位數配對碼 |
 | GET | `/api/categories` | 類別與所屬罐子 |
 | GET | `/api/jars` | 罐子與預設比例 |
 | PUT | `/api/jars` | 更新六罐預設比例。總和不是 10,000 基點則回傳 `422` |
 | GET | `/api/fixed-expense-templates` | 固定支出範本，含已停用項目（不含 `deleted_at` 不為空者） |
 | POST | `/api/fixed-expense-templates` | 新增範本。名稱重複則回傳 `409` |
 | PATCH | `/api/fixed-expense-templates/{id}` | 更新名稱、預設預計金額、排序、是否啟用 |
+| DELETE | `/api/fixed-expense-templates/{id}` | 軟刪除固定支出範本（寫入 `deleted_at`） |
 | GET | `/api/months` | 月份清單，新的在前。每列含 `id`、`year`、`month`、`income_total`、`expense_total`、`fixed_budget_total`、**`extra_savings`（多存）** |
 | POST | `/api/months` | 建立 `{year, month}`。若已存在則回傳原本的月份（狀態碼 `200`） |
 | GET | `/api/months/{id}` | 該月設定（`dream_actual`、`jar_allocations`）、固定支出、收支筆數 |
@@ -404,7 +424,7 @@ categories ──< expense_entries >── months ──< income_entries
 | PATCH | `/api/incomes/{id}` | 修改日期、項目、金額 |
 | DELETE | `/api/incomes/{id}` | 軟刪除（寫入 `deleted_at`） |
 
-- **日期省略預設**：新增日常支出或收入時，若省略日期，使用該月最後一筆同類明細的日期；該月尚無明細則使用今天（若今天不屬於該月則改用該月 1 日）。
+- **日期省略預設**：Server API 新增日常支出或收入時，若省略日期，使用該月最後一筆同類明細的日期；該月尚無明細則使用今天（若今天不屬於該月則改用該月 1 日）。Android App 表單則預設帶入當天日期（若目前檢視非本月則改為該月 1 日）。
 
 - **修改日期跨月規則（`PATCH /api/expenses/{id}` 與 `PATCH /api/incomes/{id}`）**：
   - 若修改後的 `spent_on` / `received_on` 仍屬於原 `month_id` 的年月，直接更新。
@@ -598,8 +618,8 @@ App 採用 **Offline-First（離線優先）** 架構，使用 **Room（SQLite�
 | --- | --- |
 | 頂部月份切換器（共用元件） | 顯示目前檢視的年月（預設為今天所屬月份；若今天所屬月份尚未建立，顯示引導按鈕「建立 YYYY 年 MM 月」）。點擊可開啟月份清單切換至任一已存在月份，或點擊「＋ 建立新月份」選擇任意年月建立 |
 | 記帳（本月／選定月） | 頂部卡片顯示該月「收入合計、日常支出合計、固定支出預計合計、多存（`extra_savings`）」與右上角**同步狀態圖示**。下方提供三個主要入口：「記一筆支出」、「記一筆收入」、「管理固定支出」 |
-| 記一筆支出 | 日期（限定於該月內）、類別（記住上次使用的類別）、項目、金額。儲存直接寫入本地 Room 並重算月結，留在此頁並清空項目與金額方便連記 |
-| 記一筆收入 | 日期（限定於該月內）、項目、金額。儲存直接寫入本地 Room |
+| 記一筆支出 | 日期（限定於該月內，預設當天或該月 1 日）、類別（記住上次使用的類別）、項目、金額。儲存直接寫入本地 Room 並重算月結，留在此頁並清空項目與金額方便連記 |
+| 記一筆收入 | 日期（限定於該月內，預設當天或該月 1 日）、項目、金額。儲存直接寫入本地 Room |
 | 固定支出 | 該月清單。可改預計與實際金額、調整排序，可新增、刪除該月項目 |
 | 明細 | 分段顯示選定月份的日常支出與收入，可修改、刪除。不把固定支出混進每日明細 |
 | 月結 | 與網頁同一組數字，直向排列。夢想基金與該月六罐比例可在此修改，修改後本地立即重算 |

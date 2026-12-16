@@ -1,7 +1,7 @@
 # Ledger 開發任務追蹤表 (TASKS)
 
-最後盤點日期：`2026-12-08`  
-規格依據：[規格計畫書.md](file:///d:/Programing/ledger/docs/規格計畫書.md)（v0.4）
+最後盤點日期：`2026-12-16`  
+規格依據：[SPECIFICATION.md](file:///d:/Programing/ledger/docs/SPECIFICATION.md)（v0.5）
 
 ---
 
@@ -9,10 +9,10 @@
 
 | Task ID | Req ID | 任務說明 | 對應檔案 / 位置 | 狀態 | 備註 / 缺失說明 |
 | --- | --- | --- | --- | --- | --- |
-| `TASK-CORE-01` | `REQ-CORE-01` | 建立與驗證 `monthly_summary_cases.json` | [monthly_summary_cases.json](file:///d:/Programing/ledger/shared/test_vectors/monthly_summary_cases.json) | **Verified** | 已由 `MonthlySummaryCalculatorTest` 執行通過 |
-| `TASK-CORE-02` | `REQ-CORE-02` | 雙端整數元與三帳目隔離規範落地 | Android：[LedgerEntities.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/local/entity/LedgerEntities.kt) / Server：[database.py](file:///d:/Programing/ledger/server/app/db/database.py), [schemas.py](file:///d:/Programing/ledger/server/app/schemas.py) | **Verified** | 雙端均已實作與測試通過 |
+| `TASK-CORE-01` | `REQ-CORE-01` | 建立與驗證 `monthly_summary_cases.json` | [monthly_summary_cases.json](file:///d:/Programing/ledger/shared/test_vectors/monthly_summary_cases.json) | **Verified** | Android JUnit 與 Server pytest 皆通過 |
+| `TASK-CORE-02` | `REQ-CORE-02` | 雙端整數元與三帳目隔離規範落地 | Android：[LedgerEntities.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/local/entity/LedgerEntities.kt) / Server：[database.py](file:///d:/Programing/ledger/server/app/db/database.py) | **Verified** | 雙端皆已實作並通過驗證 |
 | `TASK-CORE-03` | `REQ-CORE-03` | 雙端月結 12 步驟純函式對齊 | Android：[MonthlySummaryCalculator.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/domain/MonthlySummaryCalculator.kt) / Server：[summary.py](file:///d:/Programing/ledger/server/app/domain/summary.py) | **Verified** | 雙端皆通過 `monthly_summary_cases.json` |
-| `TASK-CORE-04` | `REQ-CORE-04` | 雙端三餐平均 (`HALF_UP`) 對齊 | Android：[MonthlySummaryCalculator.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/domain/MonthlySummaryCalculator.kt) / Server：[summary.py](file:///d:/Programing/ledger/server/app/domain/summary.py) | **Verified** | 雙端皆通過 `ROUND_HALF_UP` 測試 |
+| `TASK-CORE-04` | `REQ-CORE-04` | 雙端三餐平均 (`HALF_UP`) 對齊 | Android：[MonthlySummaryCalculator.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/domain/MonthlySummaryCalculator.kt) / Server：[summary.py](file:///d:/Programing/ledger/server/app/domain/summary.py) | **Verified** | 雙端皆通過 `HALF_UP` 測試 |
 
 ---
 
@@ -20,15 +20,15 @@
 
 | Task ID | Req ID | 任務說明 | 對應檔案 / 位置 | 狀態 | 備註 / 缺失說明 |
 | --- | --- | --- | --- | --- | --- |
-| `TASK-SRV-01` | `REQ-SRV-01` | 建立 `server/` 專案、SQLite Schema 與種子資料 | [database.py](file:///d:/Programing/ledger/server/app/db/database.py), [seed.py](file:///d:/Programing/ledger/server/app/db/seed.py) | **Verified** | 含 UUIDv4、`updated_at`、`deleted_at`、`revision` 與種子資料 |
-| `TASK-SRV-02` | `REQ-SRV-02` | 實作主資料與月份 API (`/api/categories`, `jars`, `templates`, `months`) | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [ledger_service.py](file:///d:/Programing/ledger/server/app/services/ledger_service.py) | **Verified** | 含 `extra_savings`、建月帶入與 `409`/`422` 驗證 |
-| `TASK-SRV-03` | `REQ-SRV-03` | 實作日常收支 API 與跨月日期 `422` 拒絕 | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [ledger_service.py](file:///d:/Programing/ledger/server/app/services/ledger_service.py) | **Verified** | 含省略日期預設規則、軟刪除與跨月 `422` |
-| `TASK-SRV-04` | `REQ-SRV-04` | 實作固定支出 CRUD 與 `sort_order` 調整 API | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [ledger_service.py](file:///d:/Programing/ledger/server/app/services/ledger_service.py) | **Verified** | 含同月同名 `409` 拒絕 |
-| `TASK-SRV-05` | `REQ-SRV-05` | 實作 `GET /api/months/{id}/summary` | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [summary.py](file:///d:/Programing/ledger/server/app/domain/summary.py) | **Verified** | 複用 Python 純函式月結引擎 |
-| `TASK-SRV-06` | `REQ-SRV-06` | 實作 Excel 匯入預覽 (`dry_run=true`) 與寫入 (`POST /api/import/xlsx`) | [xlsx_import.py](file:///d:/Programing/ledger/server/app/services/xlsx_import.py) | **Verified** | 含空白／小計列過濾、日期繼承與列號 `422` 回報 |
-| `TASK-SRV-07` | `REQ-SRV-07` | 實作 `config.json` 6 位數配對碼驗證與 mDNS 廣播 | [config_service.py](file:///d:/Programing/ledger/server/app/services/config_service.py), [mdns_service.py](file:///d:/Programing/ledger/server/app/services/mdns_service.py), [router.py](file:///d:/Programing/ledger/server/app/api/router.py) | **Verified** | `X-Ledger-Token`、`401`、`_ledger._tcp.local.` |
-| `TASK-SRV-08` | `REQ-SRV-08` | 實作 `POST /api/sync` 雙向合併引擎 | [sync_service.py](file:///d:/Programing/ledger/server/app/services/sync_service.py) | **Verified** | 冪等性、`409` 時鐘誤差、主資料手機優先、LWW、同月去重 |
-| `TASK-SRV-09` | `REQ-SRV-09` | 建立 Server `pytest` 單元與整合測試 | [tests/](file:///d:/Programing/ledger/server/tests) | **Verified** | 18/18 通過（涵蓋 `monthly_summary_cases.json` 與 §12.1 第 6–9 項） |
+| `TASK-SRV-01` | `REQ-SRV-01` | 建立 `server/` 專案、SQLite Schema 與種子資料 | [database.py](file:///d:/Programing/ledger/server/app/db/database.py), [seed.py](file:///d:/Programing/ledger/server/app/db/seed.py) | **Verified** | 含 `sync_cache`、`api_idempotency`（既有 `ledger.sqlite` 需重啟 Server 補建 `api_idempotency`） |
+| `TASK-SRV-02` | `REQ-SRV-02` | 實作主資料與月份 API (`/api/categories`, `jars`, `templates`, `months`, `health`, `system-info`) | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [ledger_service.py](file:///d:/Programing/ledger/server/app/services/ledger_service.py) | **Verified** | `test_api_crud.py`、`test_sync_and_auth.py` 通過 |
+| `TASK-SRV-03` | `REQ-SRV-03` | 實作日常收支 API 與跨月日期 `422` 拒絕 | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [ledger_service.py](file:///d:/Programing/ledger/server/app/services/ledger_service.py) | **Verified** | 含 `Idempotency-Key` 防連點與跨月測試 |
+| `TASK-SRV-04` | `REQ-SRV-04` | 實作固定支出 CRUD 與 `sort_order` 調整 API | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [ledger_service.py](file:///d:/Programing/ledger/server/app/services/ledger_service.py) | **Verified** | `test_api_crud.py` 通過 |
+| `TASK-SRV-05` | `REQ-SRV-05` | 實作 `GET /api/months/{id}/summary` | [router.py](file:///d:/Programing/ledger/server/app/api/router.py), [summary.py](file:///d:/Programing/ledger/server/app/domain/summary.py) | **Verified** | `test_api_crud.py` 驗證通過 |
+| `TASK-SRV-06` | `REQ-SRV-06` | 實作 Excel 匯入預覽 (`dry_run=true`) 與寫入 (`POST /api/import/xlsx`) | [xlsx_import.py](file:///d:/Programing/ledger/server/app/services/xlsx_import.py) | **Verified** | `test_xlsx_import.py` 3/3 通過 |
+| `TASK-SRV-07` | `REQ-SRV-07` | 實作 `config.json` 6 位數配對碼驗證與 mDNS 廣播 | [config_service.py](file:///d:/Programing/ledger/server/app/services/config_service.py), [mdns_service.py](file:///d:/Programing/ledger/server/app/services/mdns_service.py) | **Verified** | `test_sync_and_auth.py` 通過 |
+| `TASK-SRV-08` | `REQ-SRV-08` | 實作 `POST /api/sync` 雙向合併引擎 | [sync_service.py](file:///d:/Programing/ledger/server/app/services/sync_service.py) | **Verified** | `test_sync_and_auth.py` 7/7 通過 |
+| `TASK-SRV-09` | `REQ-SRV-09` | 建立 Server `pytest` 單元與整合測試 | [server/tests](file:///d:/Programing/ledger/server/tests) | **Verified** | 21/21 pytest 通過 |
 
 ---
 
@@ -55,13 +55,13 @@
 | `TASK-AND-03` | `REQ-AND-03` | 離線建月、固定支出帶入與驗證邏輯 | [LedgerRepository.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/repository/LedgerRepository.kt) | **Implemented** | 缺 `LedgerRepository` 單元／整合測試 |
 | `TASK-AND-04` | `REQ-AND-04` | 頂部月份切換器與建立月份對話框 | [CommonComponents.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/components/CommonComponents.kt) | **Implemented** | 實機已見頂部月份列，未做切換/建月腳本驗證 |
 | `TASK-AND-05` | `REQ-AND-05` | 本月（記帳）總覽畫面 | [HomeScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/HomeScreen.kt) | **Implemented** | 實機已見首頁截圖渲染正確，按鈕導覽待 UI 驗證 |
-| `TASK-AND-06` | `REQ-AND-06` | 記一筆支出畫面（連記、記憶類別） | [QuickExpenseScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/QuickExpenseScreen.kt) | **Implemented** | 缺 UI 自動化／實機操作驗證 |
-| `TASK-AND-07` | `REQ-AND-07` | 記一筆收入畫面 | [QuickIncomeScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/QuickIncomeScreen.kt) | **Implemented** | 缺 UI 自動化／實機操作驗證 |
+| `TASK-AND-06` | `REQ-AND-06` | 記一筆支出畫面（連記、記憶類別、預設當天） | [QuickExpenseScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/QuickExpenseScreen.kt), [TimeUtils.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/util/TimeUtils.kt) | **Implemented** | `defaultDateForMonth` 已單元測試，缺 UI 操作驗證 |
+| `TASK-AND-07` | `REQ-AND-07` | 記一筆收入畫面（預設當天） | [QuickIncomeScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/QuickIncomeScreen.kt) | **Implemented** | 缺 UI 自動化／實機操作驗證 |
 | `TASK-AND-08` | `REQ-AND-08` | 該月固定支出管理畫面 | [FixedExpensesScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/FixedExpensesScreen.kt) | **Implemented** | 缺新增／修改／排序／刪除確認實測 |
 | `TASK-AND-09` | `REQ-AND-09` | 明細分段清單、修改與刪除確認 | [EntriesScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/EntriesScreen.kt) | **Implemented** | 實機已見支出列表顯示，修改／刪除流程待測 |
 | `TASK-AND-10` | `REQ-AND-10` | 月結畫面與夢想基金／六罐比例編輯 | [SummaryScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/SummaryScreen.kt) | **Implemented** | 實機已見前段數字與實際計算相符，編輯對話框待測 |
-| `TASK-AND-11` | `REQ-AND-11` | 區網連線設定、NSD 探索與前景自動同步 | [SettingsScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/SettingsScreen.kt), [NsdDiscoveryHelper.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/sync/NsdDiscoveryHelper.kt), [MainActivity.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/MainActivity.kt) | **Implemented** | NSD 與同步邏輯待 Server 上線後實測 |
+| `TASK-AND-11` | `REQ-AND-11` | 區網連線設定、NSD 探索與前景自動同步 | [SettingsScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/SettingsScreen.kt), [NsdDiscoveryHelper.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/sync/NsdDiscoveryHelper.kt), [MainActivity.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/MainActivity.kt) | **Implemented** | 待實機與電腦 Server 連線實測 |
 | `TASK-AND-12` | `REQ-AND-12` | 主資料管理（預設比例與固定支出範本） | [SettingsScreen.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/ui/screens/SettingsScreen.kt) | **Implemented** | 缺對話框操作實測 |
 | `TASK-AND-13` | `REQ-AND-13` | 本地 JSON 帳本備份匯出 (SAF) | [BackupManager.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/sync/BackupManager.kt) | **Implemented** | 缺匯出檔案內容驗證 |
-| `TASK-AND-14` | `REQ-AND-14` | Android 非功能規範與日期工具測試 | [AndroidManifest.xml](file:///d:/Programing/ledger/android/app/src/main/AndroidManifest.xml), [build.gradle.kts](file:///d:/Programing/ledger/android/app/build.gradle.kts), [TimeUtilsTest.kt](file:///d:/Programing/ledger/android/app/src/test/java/com/ledger/app/util/TimeUtilsTest.kt) | **Verified** | `TimeUtilsTest` 2/2 通過 + 實機 `dumpsys` 驗證 `minSdk=29` |
-| `TASK-AND-15` | `REQ-AND-15` | 雙端區網 `POST /api/sync` 整合與衝突實測 | [SyncRepository.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/sync/SyncRepository.kt) | **Implemented** | Server 端已就緒，待實機與 Server 進行區網聯測 |
+| `TASK-AND-14` | `REQ-AND-14` | Android 非功能規範與日期工具測試 | [AndroidManifest.xml](file:///d:/Programing/ledger/android/app/src/main/AndroidManifest.xml), [build.gradle.kts](file:///d:/Programing/ledger/android/app/build.gradle.kts), [TimeUtilsTest.kt](file:///d:/Programing/ledger/android/app/src/test/java/com/ledger/app/util/TimeUtilsTest.kt) | **Verified** | `TimeUtilsTest` 3/3 通過 + 實機 `dumpsys` 驗證 `minSdk=29` |
+| `TASK-AND-15` | `REQ-AND-15` | 雙端區網 `POST /api/sync` 整合與衝突實測 | [SyncRepository.kt](file:///d:/Programing/ledger/android/app/src/main/java/com/ledger/app/data/sync/SyncRepository.kt), [sync_service.py](file:///d:/Programing/ledger/server/app/services/sync_service.py) | **In Progress** | Server 端同步測試已通過；待 Pixel 8a ↔ 電腦區網端對端實測 |
