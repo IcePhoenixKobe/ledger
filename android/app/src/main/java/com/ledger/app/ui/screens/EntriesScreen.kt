@@ -1,7 +1,13 @@
 package com.ledger.app.ui.screens
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,10 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,9 +37,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +88,17 @@ fun EntriesScreen(
 
     var selectedSegment by remember { mutableIntStateOf(0) } // 0 = 日常支出, 1 = 收入
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
+    val expenseListState = rememberLazyListState()
+    val incomeListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    val activeListState = if (selectedSegment == 0) expenseListState else incomeListState
+    val activeItemCount = if (selectedSegment == 0) expenses.size else incomes.size
+    val showScrollToBottom by remember(activeListState, activeItemCount) {
+        derivedStateOf {
+            activeItemCount > 0 && activeListState.canScrollForward
+        }
+    }
 
     var editingExpense by remember { mutableStateOf<ExpenseEntryEntity?>(null) }
     var deletingExpense by remember { mutableStateOf<ExpenseEntryEntity?>(null) }
@@ -108,50 +129,116 @@ fun EntriesScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        if (selectedSegment == 0) {
-            if (expenses.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("本月尚無日常支出", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (selectedSegment == 0) {
+                if (expenses.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("本月尚無日常支出", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(
+                        state = expenseListState,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 72.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(expenses, key = { it.id }) { item ->
+                            val catName = categoryMap[item.categoryId]?.name ?: item.categoryId
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${item.spentOn} · $catName",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = FormatUtils.formatMoney(item.amount),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        IconButton(onClick = { editingExpense = item }) {
+                                            Icon(Icons.Default.Edit, contentDescription = "修改")
+                                        }
+                                        IconButton(onClick = { deletingExpense = item }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "刪除")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(expenses, key = { it.id }) { item ->
-                        val catName = categoryMap[item.categoryId]?.name ?: item.categoryId
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${item.spentOn} · $catName",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = FormatUtils.formatMoney(item.amount),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    IconButton(onClick = { editingExpense = item }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "修改")
+                if (incomes.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("本月尚無收入紀錄", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(
+                        state = incomeListState,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 72.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(incomes, key = { it.id }) { item ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.receivedOn,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
                                     }
-                                    IconButton(onClick = { deletingExpense = item }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "刪除")
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = FormatUtils.formatMoney(item.amount),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        IconButton(onClick = { editingIncome = item }) {
+                                            Icon(Icons.Default.Edit, contentDescription = "修改")
+                                        }
+                                        IconButton(onClick = { deletingIncome = item }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "刪除")
+                                        }
                                     }
                                 }
                             }
@@ -159,54 +246,30 @@ fun EntriesScreen(
                     }
                 }
             }
-        } else {
-            if (incomes.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("本月尚無收入紀錄", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(incomes, key = { it.id }) { item ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.receivedOn,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = FormatUtils.formatMoney(item.amount),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    IconButton(onClick = { editingIncome = item }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "修改")
-                                    }
-                                    IconButton(onClick = { deletingIncome = item }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "刪除")
-                                    }
-                                }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showScrollToBottom,
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 8.dp, end = 4.dp)
+            ) {
+                SmallFloatingActionButton(
+                    onClick = {
+                        scope.launch {
+                            if (activeItemCount > 0) {
+                                activeListState.animateScrollToItem(activeItemCount - 1)
                             }
                         }
-                    }
+                    },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerticalAlignBottom,
+                        contentDescription = "捲動到最底部"
+                    )
                 }
             }
         }
