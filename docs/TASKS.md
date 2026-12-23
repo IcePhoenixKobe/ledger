@@ -36,13 +36,13 @@
 
 | Task ID | Req ID | 任務說明 | 對應檔案 / 位置 | 狀態 | 備註 / 缺失說明 |
 | --- | --- | --- | --- | --- | --- |
-| `TASK-WEB-01` | `REQ-WEB-01` | 月份清單與建立月份頁面 | `server/static/`（尚未建立） | **Not Started** | 含收入／支出／固定支出預計合計與多存 |
-| `TASK-WEB-02` | `REQ-WEB-02` | 日常支出表格與快速新增頁面 | `server/static/`（尚未建立） | **Not Started** | 含連續記帳焦點返回 |
-| `TASK-WEB-03` | `REQ-WEB-03` | 收入與固定支出管理頁面 | `server/static/`（尚未建立） | **Not Started** | 含排序調整與結餘顯示 |
-| `TASK-WEB-04` | `REQ-WEB-04` | 月結與該月設定頁面 | `server/static/`（尚未建立） | **Not Started** | 四區塊、千分位、夢想基金與六罐比例 |
-| `TASK-WEB-05` | `REQ-WEB-05` | 固定支出範本與預設比例設定頁面 | `server/static/`（尚未建立） | **Not Started** | 同步時以手機端為準之提示 |
-| `TASK-WEB-06` | `REQ-WEB-06` | Excel 匯入預覽確認頁面 | `server/static/`（尚未建立） | **Not Started** | 先 `dry_run=true` 再確認寫入 |
-| `TASK-WEB-07` | `REQ-WEB-07` | 系統資訊頁面（IP、埠號、配對碼） | `server/static/`（尚未建立） | **Not Started** | 供手機掃描/輸入連線設定 |
+| `TASK-WEB-01` | `REQ-WEB-01` | 月份清單與建立月份頁面 | [views-months.js](file:///d:/Programing/ledger/server/static/views-months.js) | **Implemented** | 含收入／支出／固定支出預計合計與多存，待瀏覽器實測 |
+| `TASK-WEB-02` | `REQ-WEB-02` | 日常支出表格與快速新增頁面 | [views-entries.js](file:///d:/Programing/ledger/server/static/views-entries.js) | **Implemented** | 含連續記帳焦點返回、`Idempotency-Key` 與跨月日期限制，待瀏覽器實測 |
+| `TASK-WEB-03` | `REQ-WEB-03` | 收入與固定支出管理頁面 | [views-entries.js](file:///d:/Programing/ledger/server/static/views-entries.js) | **Implemented** | 含排序調整（上移/下移與編輯）及結餘顯示，待瀏覽器實測 |
+| `TASK-WEB-04` | `REQ-WEB-04` | 月結與該月設定頁面 | [views-summary.js](file:///d:/Programing/ledger/server/static/views-summary.js) | **Implemented** | 四區塊、千分位、九類加總、夢想基金與六罐比例，待瀏覽器實測 |
+| `TASK-WEB-05` | `REQ-WEB-05` | 固定支出範本與預設比例設定頁面 | [views-settings.js](file:///d:/Programing/ledger/server/static/views-settings.js) | **Implemented** | 含同步以手機端為準之提示與啟用/停用/編輯/刪除，待瀏覽器實測 |
+| `TASK-WEB-06` | `REQ-WEB-06` | Excel 匯入預覽確認頁面 | [views-settings.js](file:///d:/Programing/ledger/server/static/views-settings.js) | **Implemented** | 先 `dry_run=true` 顯示預覽與警告，再確認寫入，待瀏覽器實測 |
+| `TASK-WEB-07` | `REQ-WEB-07` | 系統資訊頁面（IP、埠號、配對碼） | [views-settings.js](file:///d:/Programing/ledger/server/static/views-settings.js) | **Implemented** | 含一鍵複製 IP、網址與配對碼，待瀏覽器實測 |
 
 ---
 

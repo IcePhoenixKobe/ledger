@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ledger 個人記帳系統</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主導覽">
+      <div class="brand">
+        <span class="brand-mark">L</span>
+        <div>
+          <div class="brand-title">Ledger</div>
+          <div class="brand-sub">單人離線優先記帳</div>
+        </div>
+      </div>
+
+      <nav class="nav-group">
+        <div class="nav-label">總覽與工具</div>
+        <a href="#/months" class="nav-link" data-nav="months">月份清單</a>
+        <a href="#/settings" class="nav-link" data-nav="settings">範本與預設比例</a>
+        <a href="#/import" class="nav-link" data-nav="import">Excel 匯入</a>
+        <a href="#/system" class="nav-link" data-nav="system">系統資訊</a>
+      </nav>
+
+      <nav class="nav-group" id="month-nav" hidden>
+        <div class="nav-label" id="month-nav-label">目前月份</div>
+        <a href="#" class="nav-link" data-month-nav="expenses">日常支出</a>
+        <a href="#" class="nav-link" data-month-nav="incomes">收入</a>
+        <a href="#" class="nav-link" data-month-nav="fixed-expenses">固定支出</a>
+        <a href="#" class="nav-link" data-month-nav="summary">月結</a>
+        <a href="#" class="nav-link" data-month-nav="settings">該月設定</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="status-dot" id="server-status-dot"></span>
+        <span id="server-status-text">連線中…</span>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="mobile-header">
+        <a href="#/months" class="mobile-brand">Ledger</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-nav-drawer">選單</button>
+      </header>
+
+      <div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
+        <a href="#/months" class="nav-link" data-nav="months">月份清單</a>
+        <a href="#/settings" class="nav-link" data-nav="settings">範本與預設比例</a>
+        <a href="#/import" class="nav-link" data-nav="import">Excel 匯入</a>
+        <a href="#/system" class="nav-link" data-nav="system">系統資訊</a>
+        <div id="mobile-month-links" hidden></div>
+      </div>
+
+      <div id="toast-container" class="toast-container" aria-live="polite"></div>
+      <div id="app" class="page-container"></div>
+    </main>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 id="modal-title">編輯</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="modal-close-btn" aria-label="關閉">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/api.js"></script>
+  <script src="/static/views-months.js"></script>
+  <script src="/static/views-entries.js"></script>
+  <script src="/static/views-summary.js"></script>
+  <script src="/static/views-settings.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

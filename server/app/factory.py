@@ -6,7 +6,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import router
 from app.db.database import Database
@@ -17,6 +18,7 @@ from app.services.mdns_service import MdnsBroadcaster, detect_lan_ipv4
 from app.services.sync_service import SyncService
 
 SERVER_ROOT = Path(__file__).resolve().parent.parent
+STATIC_DIR = SERVER_ROOT / "static"
 DEFAULT_DB_PATH = SERVER_ROOT / "data" / "ledger.sqlite"
 DEFAULT_CONFIG_PATH = SERVER_ROOT / "data" / "config.json"
 
@@ -94,4 +96,12 @@ def create_app(
         )
 
     app.include_router(router)
+
+    if STATIC_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+        @app.get("/", include_in_schema=False)
+        async def serve_index() -> FileResponse:
+            return FileResponse(STATIC_DIR / "index.html")
+
     return app
