@@ -210,6 +210,32 @@ def get_month_summary(
     return svc.get_month_summary(month_id)
 
 
+@router.get(
+    "/months/{month_id}/daily-expenses",
+    dependencies=[Depends(require_local_or_token)],
+)
+def get_month_daily_expenses(
+    month_id: str,
+    svc: LedgerService = Depends(get_ledger_service),
+) -> dict:
+    return svc.get_month_daily_expenses(month_id)
+
+
+@router.get(
+    "/dashboard/monthly-trends",
+    dependencies=[Depends(require_local_or_token)],
+)
+def get_dashboard_monthly_trends(
+    start_month: str | None = Query(default=None),
+    end_month: str | None = Query(default=None),
+    svc: LedgerService = Depends(get_ledger_service),
+) -> dict:
+    return svc.get_dashboard_monthly_trends(
+        start_month=start_month,
+        end_month=end_month,
+    )
+
+
 # --- Expenses ---
 
 

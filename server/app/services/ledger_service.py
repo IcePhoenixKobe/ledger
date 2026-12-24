@@ -6,6 +6,13 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
 from app.db.database import Database
+from app.domain.dashboard import (
+    build_daily_expenses_series,
+    calculate_savings_rate,
+    format_year_month,
+    resolve_month_range,
+    today_taipei,
+)
 from app.domain.summary import (
     CategoryMetaInput,
     ExpenseInput,
@@ -1208,3 +1215,175 @@ class LedgerService:
                 (now, now, fixed_id),
             )
             return {"deleted": True, "id": fixed_id}
+
+    # --- Dashboard Analytics ---
+
+    def get_dashboard_monthly_trends(
+        self,
+        start_month: str | None = None,
+        end_month: str | None = None,
+        today: date | None = None,
+    ) -> dict:
+        today_val = today or today_taipei()
+        try:
+            month_tuples = resolve_month_range(start_month, end_month, today_val)
+        except ValueError as exc:
+            raise ApiError(422, str(exc)) from exc
+
+        start_ym = month_tuples[0]
+        end_ym = month_tuples[-1]
+        start_key = start_ym[0] * 100 + start_ym[1]
+        end_key = end_ym[0] * 100 + end_ym[1]
+        today_ym = (today_val.year, today_val.month)
+
+        with self.db.readonly() as conn:
+            categories = [
+                _row_to_dict(r)
+                for r in conn.execute(
+                    "SELECT id, name, sort_order FROM categories ORDER BY sort_order ASC"
+                ).fetchall()
+            ]
+            month_rows = conn.execute(
+                """
+                SELECT id, year, month
+                FROM months
+                WHERE deleted_at IS NULL
+                  AND (year * 100 + month) BETWEEN ? AND ?
+                """,
+                (start_key, end_key),
+            ).fetchall()
+
+            month_by_ym = {(r["year"], r["month"]): r["id"] for r in month_rows}
+            month_ids = [r["id"] for r in month_rows]
+
+            income_by_month: dict[str, int] = {}
+            fixed_budget_by_month: dict[str, int] = {}
+            fixed_actual_by_month: dict[str, int] = {}
+            cat_by_month: dict[str, dict[str, int]] = {}
+
+            if month_ids:
+                placeholders = ",".join("?" for _ in month_ids)
+                for r in conn.execute(
+                    f"""
+                    SELECT month_id, COALESCE(SUM(amount), 0) AS total
+                    FROM income_entries
+                    WHERE deleted_at IS NULL AND month_id IN ({placeholders})
+                    GROUP BY month_id
+                    """,
+                    month_ids,
+                ).fetchall():
+                    income_by_month[r["month_id"]] = int(r["total"])
+
+                for r in conn.execute(
+                    f"""
+                    SELECT month_id,
+                           COALESCE(SUM(budget_amount), 0) AS budget_total,
+                           COALESCE(SUM(actual_amount), 0) AS actual_total
+                    FROM month_fixed_expenses
+                    WHERE deleted_at IS NULL AND month_id IN ({placeholders})
+                    GROUP BY month_id
+                    """,
+                    month_ids,
+                ).fetchall():
+                    fixed_budget_by_month[r["month_id"]] = int(r["budget_total"])
+                    fixed_actual_by_month[r["month_id"]] = int(r["actual_total"])
+
+                for r in conn.execute(
+                    f"""
+                    SELECT month_id, category_id, COALESCE(SUM(amount), 0) AS total
+                    FROM expense_entries
+                    WHERE deleted_at IS NULL AND month_id IN ({placeholders})
+                    GROUP BY month_id, category_id
+                    """,
+                    month_ids,
+                ).fetchall():
+                    bucket = cat_by_month.setdefault(r["month_id"], {})
+                    bucket[r["category_id"]] = int(r["total"])
+
+        cat_ids = [c["id"] for c in categories]
+        months_payload: list[dict] = []
+        for y, m in month_tuples:
+            ym_str = format_year_month(y, m)
+            is_partial = (y, m) >= today_ym
+            month_id = month_by_ym.get((y, m))
+            if month_id is None:
+                months_payload.append(
+                    {
+                        "month": ym_str,
+                        "month_id": None,
+                        "has_month": False,
+                        "is_partial": is_partial,
+                        "income": None,
+                        "daily_expense": None,
+                        "fixed_budget": None,
+                        "fixed_actual": None,
+                        "total_expense": None,
+                        "balance": None,
+                        "savings_rate": None,
+                        "category_totals": None,
+                    }
+                )
+                continue
+
+            income = income_by_month.get(month_id, 0)
+            fixed_budget = fixed_budget_by_month.get(month_id, 0)
+            fixed_actual = fixed_actual_by_month.get(month_id, 0)
+            raw_cats = cat_by_month.get(month_id, {})
+            category_totals = {cid: raw_cats.get(cid, 0) for cid in cat_ids}
+            daily_expense = sum(category_totals.values())
+            total_expense = daily_expense + fixed_actual
+            balance = income - total_expense
+            savings_rate = calculate_savings_rate(income, total_expense)
+
+            months_payload.append(
+                {
+                    "month": ym_str,
+                    "month_id": month_id,
+                    "has_month": True,
+                    "is_partial": is_partial,
+                    "income": income,
+                    "daily_expense": daily_expense,
+                    "fixed_budget": fixed_budget,
+                    "fixed_actual": fixed_actual,
+                    "total_expense": total_expense,
+                    "balance": balance,
+                    "savings_rate": savings_rate,
+                    "category_totals": category_totals,
+                }
+            )
+
+        return {
+            "currency": "TWD",
+            "start_month": format_year_month(*start_ym),
+            "end_month": format_year_month(*end_ym),
+            "categories": categories,
+            "months": months_payload,
+        }
+
+    def get_month_daily_expenses(
+        self, month_id: str, today: date | None = None
+    ) -> dict:
+        today_val = today or today_taipei()
+        with self.db.readonly() as conn:
+            month_row = _get_active_month_or_404(conn, month_id)
+            rows = conn.execute(
+                """
+                SELECT spent_on, COALESCE(SUM(amount), 0) AS total
+                FROM expense_entries
+                WHERE month_id = ? AND deleted_at IS NULL
+                GROUP BY spent_on
+                ORDER BY spent_on ASC
+                """,
+                (month_id,),
+            ).fetchall()
+            series = build_daily_expenses_series(
+                year=month_row["year"],
+                month=month_row["month"],
+                totals_by_date=[(r["spent_on"], int(r["total"])) for r in rows],
+                today=today_val,
+            )
+            return {
+                "currency": "TWD",
+                "month_id": month_id,
+                **series,
+            }
